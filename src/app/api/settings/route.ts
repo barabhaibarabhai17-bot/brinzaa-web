@@ -1,0 +1,56 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getSiteSettings, updateSiteSettings } from "@/lib/db";
+import { requireAdmin } from "@/lib/auth";
+
+const settingsSchema = z.object({
+  announcement_text: z.string().max(300).optional(),
+  announcement_enabled: z.boolean().optional(),
+  hero_headline: z.string().max(160).optional(),
+  hero_subtext: z.string().max(400).optional(),
+  about_headline: z.string().max(160).optional(),
+  about_body: z.string().max(3000).optional(),
+  contact_email: z.string().max(160).optional(),
+  contact_phone: z.string().max(60).optional(),
+  contact_address: z.string().max(400).optional(),
+  instagram_url: z.string().max(300).optional(),
+  facebook_url: z.string().max(300).optional(),
+  whatsapp_number: z.string().max(40).optional(),
+  shipping_fee_pkr: z.coerce.number().min(0).optional(),
+  free_shipping_threshold_pkr: z.coerce.number().min(0).optional(),
+});
+
+export async function GET() {
+  try {
+    const settings = await getSiteSettings();
+    return NextResponse.json({ settings });
+  } catch (err) {
+    console.error("GET /api/settings error:", err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const admin = await requireAdmin();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const body = await req.json();
+    const parsed = settingsSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid settings data", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+    const settings = await updateSiteSettings(parsed.data);
+    return NextResponse.json({ settings });
+  } catch (err) {
+    console.error("PATCH /api/settings error:", err);
+    return NextResponse.json(
+      { error: "Failed to save settings." },
+      { status: 500 }
+    );
+  }
+}

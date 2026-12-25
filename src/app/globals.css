@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-navy: #102B50;
+  --color-brand: #167BC0;
+  --color-accent: #28A9E8;
+  --color-surface: #F4F9FC;
+  --color-ink: #172B49;
+  --color-muted: #64748B;
+  --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --brinzaa-navy: #102B50;
+  --brinzaa-blue: #167BC0;
+  --brinzaa-accent: #28A9E8;
+  --brinzaa-white: #FFFFFF;
+  --brinzaa-light: #F4F9FC;
+  --brinzaa-ink: #172B49;
+  --brinzaa-muted: #64748B;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--brinzaa-white);
+  color: var(--brinzaa-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: rgba(40, 169, 232, 0.22);
+  color: #102B50;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F4F9FC;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-fade-up {
+  animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
