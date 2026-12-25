@@ -18,6 +18,9 @@ const settingsSchema = z.object({
   whatsapp_number: z.string().max(40).optional(),
   shipping_fee_pkr: z.coerce.number().min(0).optional(),
   free_shipping_threshold_pkr: z.coerce.number().min(0).optional(),
+  theme_preset: z
+    .enum(["signature-blue", "aqua-teal", "royal-indigo", "crisp-slate"])
+    .optional(),
 });
 
 export async function GET() {

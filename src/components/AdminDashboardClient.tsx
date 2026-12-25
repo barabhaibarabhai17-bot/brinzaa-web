@@ -32,6 +32,7 @@ import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from "@/lib/format";
+import { THEME_PRESETS, type ThemePreset } from "@/lib/themes";
 
 type Tab = "overview" | "products" | "orders" | "customers" | "website" | "reviews";
 
@@ -269,7 +270,11 @@ export function AdminDashboardClient() {
       body: JSON.stringify(settings),
     });
     if (res.ok) {
-      flashNotice("Website settings saved.");
+      document.documentElement.setAttribute(
+        "data-theme",
+        settings.theme_preset || "signature-blue"
+      );
+      flashNotice("Website settings & theme saved!");
       await loadAll();
     }
   };
@@ -758,8 +763,64 @@ export function AdminDashboardClient() {
               className="space-y-4 rounded-3xl border border-slate-100 bg-[#F4F9FC] p-6"
             >
               <h2 className="text-lg font-bold text-[#102B50]">
-                Storefront Settings
+                Storefront Settings &amp; Theme
               </h2>
+
+              {/* Theme Preset Picker */}
+              <div>
+                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                  Website Color Theme
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {(Object.keys(THEME_PRESETS) as ThemePreset[]).map((key) => {
+                    const preset = THEME_PRESETS[key];
+                    const active =
+                      (settings.theme_preset || "signature-blue") === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setSettings({ ...settings, theme_preset: key });
+                          document.documentElement.setAttribute(
+                            "data-theme",
+                            key
+                          );
+                        }}
+                        className={`flex items-center gap-3 rounded-2xl border bg-white p-3 text-left transition ${
+                          active
+                            ? "border-[#167BC0] ring-2 ring-[#28A9E8]/30"
+                            : "border-slate-200 hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="flex shrink-0 -space-x-1">
+                          <span
+                            className="h-5 w-5 rounded-full border border-white"
+                            style={{ backgroundColor: preset.navy }}
+                          />
+                          <span
+                            className="h-5 w-5 rounded-full border border-white"
+                            style={{ backgroundColor: preset.brand }}
+                          />
+                          <span
+                            className="h-5 w-5 rounded-full border border-white"
+                            style={{ backgroundColor: preset.accent }}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-[#102B50]">
+                            {preset.name}
+                          </p>
+                          <p className="truncate text-[10px] text-[#64748B]">
+                            {active ? "Selected" : "Click to preview"}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <label className="flex items-center gap-2 text-xs font-bold text-[#172B49]">
                 <input
                   type="checkbox"
@@ -841,6 +902,35 @@ export function AdminDashboardClient() {
                 placeholder="Business Address"
                 className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
               />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <input
+                  value={settings.whatsapp_number}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      whatsapp_number: e.target.value,
+                    })
+                  }
+                  placeholder="WhatsApp (e.g. 923001234567)"
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                />
+                <input
+                  value={settings.instagram_url}
+                  onChange={(e) =>
+                    setSettings({ ...settings, instagram_url: e.target.value })
+                  }
+                  placeholder="Instagram URL"
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                />
+                <input
+                  value={settings.facebook_url}
+                  onChange={(e) =>
+                    setSettings({ ...settings, facebook_url: e.target.value })
+                  }
+                  placeholder="Facebook URL"
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-bold text-[#64748B]">

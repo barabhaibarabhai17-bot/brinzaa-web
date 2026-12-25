@@ -191,6 +191,7 @@ create table if not exists public.site_settings (
   whatsapp_number text not null default '',
   shipping_fee_pkr numeric(12, 2) not null default 250,
   free_shipping_threshold_pkr numeric(12, 2) not null default 3000,
+  theme_preset text not null default 'signature-blue',
   updated_at timestamptz not null default now()
 );
 

@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   CheckCircle2,
+  Heart,
   Minus,
   Plus,
+  Share2,
   ShoppingBag,
   Star,
   Zap,
@@ -14,6 +16,7 @@ import {
 import type { Product, Review } from "@/types";
 import { formatDate, formatPkr } from "@/lib/format";
 import { useCart } from "./CartContext";
+import { useWishlist } from "./WishlistContext";
 
 interface ProductDetailClientProps {
   product: Product;
@@ -26,6 +29,28 @@ export function ProductDetailClient({
 }: ProductDetailClientProps) {
   const router = useRouter();
   const { addItem } = useCart();
+  const { hasItem, toggleItem } = useWishlist();
+  const isSaved = hasItem(product.id);
+  const [sharedCopied, setSharedCopied] = useState(false);
+
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: product.name, url: shareUrl });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setSharedCopied(true);
+      setTimeout(() => setSharedCopied(false), 1800);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
 
   const activeVariants = product.variants.filter((v) => v.is_active);
   const images =
@@ -327,6 +352,39 @@ export function ProductDetailClient({
             >
               <Zap className="h-4 w-4" />
               Buy Now
+            </button>
+          </div>
+
+          {/* Save & Share Actions */}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => toggleItem(product.id)}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${
+                isSaved
+                  ? "border-rose-200 bg-rose-50 text-rose-600"
+                  : "border-slate-200 bg-white text-[#172B49] hover:border-rose-300 hover:text-rose-600"
+              }`}
+            >
+              <Heart className={`h-3.5 w-3.5 ${isSaved ? "fill-rose-500" : ""}`} />
+              {isSaved ? "Saved in Wishlist" : "Save to Wishlist"}
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-[#172B49] transition hover:border-[#167BC0] hover:text-[#167BC0]"
+            >
+              {sharedCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  Link Copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share Product
+                </>
+              )}
             </button>
           </div>
 

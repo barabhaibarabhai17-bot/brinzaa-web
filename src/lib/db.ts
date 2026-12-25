@@ -158,6 +158,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
           whatsapp_number: data.whatsapp_number,
           shipping_fee_pkr: Number(data.shipping_fee_pkr),
           free_shipping_threshold_pkr: Number(data.free_shipping_threshold_pkr),
+          theme_preset: data.theme_preset || "signature-blue",
           updated_at: data.updated_at,
         };
       }

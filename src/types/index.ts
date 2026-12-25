@@ -148,6 +148,7 @@ export interface SiteSettings {
   whatsapp_number: string;
   shipping_fee_pkr: number;
   free_shipping_threshold_pkr: number;
+  theme_preset?: "signature-blue" | "aqua-teal" | "royal-indigo" | "crisp-slate";
   updated_at: string;
 }
 

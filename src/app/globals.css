@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-navy: #102B50;
-  --color-brand: #167BC0;
-  --color-accent: #28A9E8;
-  --color-surface: #F4F9FC;
-  --color-ink: #172B49;
+  --color-navy: var(--brinzaa-navy, #102B50);
+  --color-brand: var(--brinzaa-blue, #167BC0);
+  --color-accent: var(--brinzaa-accent, #28A9E8);
+  --color-surface: var(--brinzaa-light, #F4F9FC);
+  --color-ink: var(--brinzaa-ink, #172B49);
   --color-muted: #64748B;
   --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
@@ -20,8 +20,76 @@
   --brinzaa-muted: #64748B;
 }
 
+/* Dynamic Theme Presets (controlled from Admin Dashboard > Website & FAQs) */
+html[data-theme="aqua-teal"] {
+  --brinzaa-navy: #0B3B48;
+  --brinzaa-blue: #0D9488;
+  --brinzaa-accent: #2DD4BF;
+  --brinzaa-light: #F0FDFA;
+  --brinzaa-ink: #134E4A;
+}
+
+html[data-theme="royal-indigo"] {
+  --brinzaa-navy: #1E1B4B;
+  --brinzaa-blue: #4338CA;
+  --brinzaa-accent: #818CF8;
+  --brinzaa-light: #EEF2FF;
+  --brinzaa-ink: #1E1B4B;
+}
+
+html[data-theme="crisp-slate"] {
+  --brinzaa-navy: #0F172A;
+  --brinzaa-blue: #2563EB;
+  --brinzaa-accent: #60A5FA;
+  --brinzaa-light: #F8FAFC;
+  --brinzaa-ink: #1E293B;
+}
+
+/* Remap existing hardcoded utility palette classes cleanly so theme changes apply everywhere */
+[class*="bg-[#102B50]"] {
+  background-color: var(--brinzaa-navy) !important;
+}
+[class*="hover:bg-[#102B50]"]:hover {
+  background-color: var(--brinzaa-navy) !important;
+}
+[class*="text-[#102B50]"] {
+  color: var(--brinzaa-navy) !important;
+}
+[class*="border-[#102B50]"] {
+  border-color: var(--brinzaa-navy) !important;
+}
+[class*="bg-[#167BC0]"] {
+  background-color: var(--brinzaa-blue) !important;
+}
+[class*="hover:bg-[#167BC0]"]:hover {
+  background-color: var(--brinzaa-blue) !important;
+}
+[class*="text-[#167BC0]"] {
+  color: var(--brinzaa-blue) !important;
+}
+[class*="hover:text-[#167BC0]"]:hover {
+  color: var(--brinzaa-blue) !important;
+}
+[class*="border-[#167BC0]"] {
+  border-color: var(--brinzaa-blue) !important;
+}
+[class*="bg-[#28A9E8]"] {
+  background-color: var(--brinzaa-accent) !important;
+}
+[class*="text-[#28A9E8]"] {
+  color: var(--brinzaa-accent) !important;
+}
+[class*="bg-[#F4F9FC]"] {
+  background-color: var(--brinzaa-light) !important;
+}
+[class*="text-[#172B49]"] {
+  color: var(--brinzaa-ink) !important;
+}
+
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -33,9 +101,16 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Mobile bottom bar safe-area spacing */
+@media (max-width: 767px) {
+  body {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 ::selection {
   background-color: rgba(40, 169, 232, 0.22);
-  color: #102B50;
+  color: var(--brinzaa-navy);
 }
 
 ::-webkit-scrollbar {
@@ -43,7 +118,7 @@ body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #F4F9FC;
+  background: var(--brinzaa-light);
 }
 ::-webkit-scrollbar-thumb {
   background: #CBD5E1;

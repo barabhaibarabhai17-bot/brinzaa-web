@@ -2,10 +2,11 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Eye, ShoppingBag, Star, X, Check } from "lucide-react";
+import { Eye, Heart, ShoppingBag, Star, X, Check } from "lucide-react";
 import type { Product } from "@/types";
 import { formatPkr } from "@/lib/format";
 import { useCart } from "./CartContext";
+import { useWishlist } from "./WishlistContext";
 
 interface ProductCardProps {
   product: Product;
@@ -13,6 +14,8 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const { addItem } = useCart();
+  const { hasItem, toggleItem } = useWishlist();
+  const isSaved = hasItem(product.id);
   const activeVariants = product.variants.filter((v) => v.is_active);
   const [selectedVariantId, setSelectedVariantId] = useState(
     activeVariants[0]?.id || ""
@@ -71,15 +74,29 @@ export function ProductCard({ product }: ProductCardProps) {
             {inStock ? "In Stock" : "Out of Stock"}
           </span>
 
-          {/* Quick View Button */}
-          <button
-            type="button"
-            onClick={() => setQuickViewOpen(true)}
-            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#102B50] opacity-100 shadow-sm transition hover:bg-[#102B50] hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
-            aria-label={`Quick view ${product.name}`}
-          >
-            <Eye className="h-4 w-4" />
-          </button>
+          {/* Wishlist + Quick View Buttons */}
+          <div className="absolute right-3.5 top-3.5 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => toggleItem(product.id)}
+              className={`flex h-9 w-9 items-center justify-center rounded-full shadow-sm transition ${
+                isSaved
+                  ? "bg-rose-500 text-white"
+                  : "bg-white/95 text-[#102B50] hover:bg-rose-50 hover:text-rose-600"
+              }`}
+              aria-label={isSaved ? "Remove from wishlist" : "Save to wishlist"}
+            >
+              <Heart className={`h-4 w-4 ${isSaved ? "fill-white" : ""}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickViewOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#102B50] opacity-100 shadow-sm transition hover:bg-[#102B50] hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
+              aria-label={`Quick view ${product.name}`}
+            >
+              <Eye className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Content */}

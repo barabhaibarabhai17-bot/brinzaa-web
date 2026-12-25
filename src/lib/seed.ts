@@ -136,6 +136,7 @@ export const SEED_SETTINGS: SiteSettings = {
   whatsapp_number: "",
   shipping_fee_pkr: 250,
   free_shipping_threshold_pkr: 3000,
+  theme_preset: "signature-blue",
   updated_at: "2026-01-01T00:00:00.000Z",
 };
 

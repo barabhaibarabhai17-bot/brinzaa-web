@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
+  Heart,
   Menu,
   Search,
   ShoppingBag,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { BrinzaaLogo } from "./BrinzaaLogo";
 import { useCart } from "./CartContext";
+import { useWishlist } from "./WishlistContext";
 
 interface SiteHeaderProps {
   announcementText: string;
@@ -31,6 +33,7 @@ export function SiteHeader({
   announcementEnabled,
 }: SiteHeaderProps) {
   const { itemCount, openCart, isHydrated } = useCart();
+  const { count: wishlistCount, isHydrated: wishReady } = useWishlist();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -49,8 +52,8 @@ export function SiteHeader({
     <header className="sticky top-0 z-40 w-full">
       {/* Slim Announcement Bar */}
       {announcementEnabled && announcementText.trim().length > 0 && (
-        <div className="bg-[#102B50] px-4 py-2 text-center text-xs font-medium tracking-wide text-white/95">
-          <div className="mx-auto max-w-7xl truncate">{announcementText}</div>
+        <div className="bg-[#102B50] px-3 py-2 text-center text-[11px] font-medium leading-snug tracking-wide text-white/95 sm:px-4 sm:text-xs">
+          <div className="mx-auto max-w-7xl">{announcementText}</div>
         </div>
       )}
 
@@ -118,6 +121,19 @@ export function SiteHeader({
             >
               <Search className="h-5 w-5" />
             </button>
+
+            <Link
+              href="/wishlist"
+              aria-label="Saved products wishlist"
+              className="relative hidden rounded-full p-2.5 text-[#172B49] transition hover:bg-[#F4F9FC] hover:text-[#167BC0] sm:inline-flex"
+            >
+              <Heart className="h-5 w-5" />
+              {wishReady && wishlistCount > 0 && (
+                <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#167BC0] px-1 text-[9px] font-bold text-white">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
 
             <Link
               href="/account"
@@ -219,6 +235,7 @@ export function SiteHeader({
             <nav className="flex-1 space-y-1 p-4">
               {[
                 ...NAV_LINKS,
+                { href: "/wishlist", label: "Saved / Wishlist" },
                 { href: "/track-order", label: "Track Order" },
                 { href: "/account", label: "My Account" },
                 { href: "/cart", label: "Shopping Cart" },
