@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
-import { getProductBySlug, getProducts, getReviews } from "@/lib/db";
+import { loadProductBySlugSSR } from "@/lib/storefrontData";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { ProductCard } from "@/components/ProductCard";
+import { StorefrontDataNotice } from "@/components/StorefrontDataNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,10 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getProductBySlug(slug);
+  const { product, errorCode } = await loadProductBySlugSSR(slug);
+  if (errorCode) {
+    return { title: "Product Temporarily Unavailable" };
+  }
   if (!product) {
     return { title: "Product Not Found" };
   }
@@ -38,17 +42,32 @@ export default async function ProductDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = await getProductBySlug(slug);
+  const { product, reviews, related, errorCode, errorMessage } =
+    await loadProductBySlugSSR(slug);
+
+  if (errorCode && errorMessage) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
+        <StorefrontDataNotice
+          title="Product temporarily unavailable"
+          message={errorMessage}
+        />
+        <div className="mt-6">
+          <Link
+            href="/shop"
+            className="inline-flex rounded-full border border-slate-200 px-6 py-2.5 text-sm font-semibold text-[#102B50] transition hover:border-[#167BC0]"
+          >
+            Back to Shop
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (!product) {
     notFound();
   }
 
-  const [reviews, allProducts] = await Promise.all([
-    getReviews({ status: "approved", productId: product.id }),
-    getProducts({ includeInactive: false }),
-  ]);
-
-  const related = allProducts.filter((p) => p.id !== product.id).slice(0, 3);
   const firstVariant = product.variants[0];
 
   const productJsonLd = {

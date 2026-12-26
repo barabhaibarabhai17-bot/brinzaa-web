@@ -10,12 +10,30 @@ import {
   ORDER_STATUS_META,
   PAKISTAN_PROVINCES,
 } from "@/lib/format";
+import {
+  mapFirebaseAuthError,
+  useFirebase,
+} from "@/components/FirebaseProvider";
 
 export default function AccountPage() {
+  const {
+    firebaseUser,
+    serverUser,
+    authReady,
+    getAuthHeaders,
+    signInWithGoogle,
+    signInWithEmail,
+    registerWithEmail,
+    sendPasswordReset,
+    signOutFirebase,
+  } = useFirebase();
+
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   // Auth form fields
   const [fullName, setFullName] = useState("");
@@ -37,14 +55,26 @@ export default function AccountPage() {
   const loadAccountData = useCallback(async () => {
     setLoading(true);
     try {
-      const meRes = await fetch("/api/auth/me");
+      const headers = await getAuthHeaders();
+      const meRes = await fetch("/api/auth/me", { headers });
       const meData = await meRes.json();
-      setUser(meData.user || null);
-      if (meData.user) {
+      const resolvedUser: UserProfile | null = meData.user || null;
+      setUser(resolvedUser);
+
+      if (resolvedUser) {
         const [ordRes, addrRes] = await Promise.all([
-          fetch("/api/orders"),
-          fetch("/api/account/addresses"),
+          fetch("/api/orders", { headers }),
+          fetch("/api/account/addresses", { headers }),
         ]);
+
+        if (ordRes.status === 401 || addrRes.status === 401) {
+          setUser(null);
+          setOrders([]);
+          setAddresses([]);
+          setAuthError("Your session has expired. Please sign in again.");
+          return;
+        }
+
         if (ordRes.ok) {
           const od = await ordRes.json();
           setOrders(od.orders || []);
@@ -53,51 +83,91 @@ export default function AccountPage() {
           const ad = await addrRes.json();
           setAddresses(ad.addresses || []);
         }
+      } else {
+        setOrders([]);
+        setAddresses([]);
       }
+    } catch {
+      setAuthError("Unable to load account details right now.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [getAuthHeaders]);
 
   useEffect(() => {
-    loadAccountData();
-  }, [loadAccountData]);
+    if (authReady) {
+      void loadAccountData();
+    }
+  }, [authReady, firebaseUser, serverUser, loadAccountData]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    setSubmitting(true);
+    try {
+      await signInWithGoogle();
+      await loadAccountData();
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    const endpoint =
-      mode === "login" ? "/api/auth/login" : "/api/auth/register";
-    const payload =
-      mode === "login"
-        ? { email, password }
-        : { full_name: fullName, email, phone, password };
+    setAuthNotice(null);
+    setSubmitting(true);
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setAuthError(data.error || "Authentication failed.");
+    try {
+      if (mode === "login") {
+        await signInWithEmail(email, password);
+      } else {
+        await registerWithEmail(email, password, fullName);
+        setAuthNotice(
+          "Account created. Please check your inbox if you would like to verify your email address."
+        );
+      }
+      setPassword("");
+      await loadAccountData();
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    if (!email.trim()) {
+      setAuthError("Enter your email address above first, then click Forgot password.");
       return;
     }
-    await loadAccountData();
+    try {
+      await sendPasswordReset(email);
+      setAuthNotice("Password reset link sent. Please check your email inbox.");
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    }
   };
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await signOutFirebase();
     setUser(null);
     setOrders([]);
     setAddresses([]);
+    setAuthNotice(null);
+    setAuthError(null);
   };
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/account/addresses", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         label: addrLabel,
         full_name: addrName,
@@ -107,6 +177,11 @@ export default function AccountPage() {
         address_line: addrLine,
       }),
     });
+    if (res.status === 401) {
+      setUser(null);
+      setAuthError("Your session has expired. Please sign in again.");
+      return;
+    }
     if (res.ok) {
       setShowAddrForm(false);
       setAddrName("");
@@ -118,13 +193,20 @@ export default function AccountPage() {
   };
 
   const handleDeleteAddress = async (id: string) => {
-    await fetch(`/api/account/addresses?id=${encodeURIComponent(id)}`, {
+    const headers = await getAuthHeaders();
+    const res = await fetch(`/api/account/addresses?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
+      headers,
     });
+    if (res.status === 401) {
+      setUser(null);
+      setAuthError("Your session has expired. Please sign in again.");
+      return;
+    }
     await loadAccountData();
   };
 
-  if (loading) {
+  if (loading || !authReady) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-24 text-center text-sm text-[#64748B]">
         Loading account...
@@ -146,7 +228,40 @@ export default function AccountPage() {
             Optional account to view order history and save delivery addresses.
           </p>
 
-          <form onSubmit={handleAuth} className="mt-6 space-y-3.5">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleGoogleSignIn}
+            className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-[#102B50] transition hover:border-[#167BC0] hover:bg-[#F4F9FC] disabled:opacity-60"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96Z"
+              />
+            </svg>
+            Continue with Google
+          </button>
+
+          <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-slate-400">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span>or</span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <form onSubmit={handleAuth} className="space-y-3.5">
             {mode === "register" && (
               <>
                 <input
@@ -167,6 +282,7 @@ export default function AccountPage() {
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Email Address *"
@@ -175,12 +291,31 @@ export default function AccountPage() {
             <input
               type="password"
               required
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
               minLength={mode === "register" ? 8 : 1}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password *"
               className="w-full rounded-xl border border-slate-200 bg-[#F4F9FC]/60 px-4 py-3 text-sm outline-none focus:border-[#167BC0] focus:bg-white"
             />
+
+            {mode === "login" && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handlePasswordReset}
+                  className="text-xs font-medium text-[#167BC0] hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
+
+            {authNotice && (
+              <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                {authNotice}
+              </p>
+            )}
 
             {authError && (
               <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
@@ -190,9 +325,14 @@ export default function AccountPage() {
 
             <button
               type="submit"
-              className="w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#167BC0]"
+              disabled={submitting}
+              className="w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#167BC0] disabled:opacity-60"
             >
-              {mode === "login" ? "Sign In" : "Create Account"}
+              {submitting
+                ? "Please wait..."
+                : mode === "login"
+                  ? "Sign In"
+                  : "Create Account"}
             </button>
           </form>
 
@@ -201,6 +341,7 @@ export default function AccountPage() {
             onClick={() => {
               setMode(mode === "login" ? "register" : "login");
               setAuthError(null);
+              setAuthNotice(null);
             }}
             className="mt-5 w-full text-center text-xs font-semibold text-[#167BC0] hover:underline"
           >

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useCart } from "./CartContext";
 import { formatPkr, PAKISTAN_PROVINCES } from "@/lib/format";
-import { createOrderFS, getPublicSettingsFS } from "@/lib/firestoreStore";
+import { getPublicSettingsFS } from "@/lib/firestoreStore";
 import type { Order, PaymentMethod, SiteSettings } from "@/types";
 
 interface CheckoutClientProps {
@@ -179,19 +179,10 @@ export function CheckoutClient({
       }
 
       const createdOrder: Order = data.order;
-
-      // Persist order and capability-keyed tracking projection in Cloud Firestore
-      try {
-        await createOrderFS({
-          ...createdOrder,
-          payment_reference:
-            paymentMethod === "cod" || paymentMethod === "online"
-              ? createdOrder.payment_reference || ""
-              : paymentReference.trim(),
-        });
-      } catch (cloudErr) {
-        console.error("Cloud order backup error:", cloudErr);
-      }
+      const confirmationToken =
+        typeof data.confirmation_token === "string"
+          ? data.confirmation_token
+          : "";
 
       if (paymentMethod === "online") {
         const payRes = await fetch("/api/payments/initiate", {
@@ -214,9 +205,10 @@ export function CheckoutClient({
       }
 
       clearCart();
-      router.push(
-        `/order-confirmation/${encodeURIComponent(createdOrder.order_number)}`
-      );
+      const confirmationUrl = confirmationToken
+        ? `/order-confirmation/${encodeURIComponent(createdOrder.order_number)}?token=${encodeURIComponent(confirmationToken)}`
+        : `/order-confirmation/${encodeURIComponent(createdOrder.order_number)}`;
+      router.push(confirmationUrl);
     } catch {
       setError("Network error. Please check your connection and try again.");
       setSubmitting(false);

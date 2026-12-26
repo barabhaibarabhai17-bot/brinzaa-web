@@ -1,9 +1,20 @@
 import type { MetadataRoute } from "next";
-import { getProducts } from "@/lib/db";
+import { listProducts } from "@/lib/firestoreRepository";
+import type { Product } from "@/types";
+
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  const products = await getProducts({ includeInactive: false });
+  let products: Product[] = [];
+
+  try {
+    products = await listProducts({ includeInactive: false });
+  } catch (err) {
+    console.error("[SSR sitemap] Unable to load products from Firestore", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+  }
 
   const staticRoutes = [
     "",
@@ -16,7 +27,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ].map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: new Date(),
-    changeFrequency: route === "" || route === "/shop" ? ("daily" as const) : ("monthly" as const),
+    changeFrequency:
+      route === "" || route === "/shop" ? ("daily" as const) : ("monthly" as const),
     priority: route === "" ? 1 : route === "/shop" ? 0.9 : 0.6,
   }));
 

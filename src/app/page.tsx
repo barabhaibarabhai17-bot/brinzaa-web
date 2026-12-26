@@ -7,11 +7,12 @@ import {
   PackageCheck,
   ShieldCheck,
 } from "lucide-react";
-import { getFaqs, getProducts, getReviews, getSiteSettings } from "@/lib/db";
+import { loadHomePageDataSSR } from "@/lib/storefrontData";
 import { ProductCard } from "@/components/ProductCard";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { ReviewsSection } from "@/components/ReviewsSection";
 import { NewsletterSection } from "@/components/NewsletterSection";
+import { StorefrontDataNotice } from "@/components/StorefrontDataNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -43,12 +44,8 @@ const WHY_PILLARS = [
 ];
 
 export default async function HomePage() {
-  const [settings, products, reviews, faqs] = await Promise.all([
-    getSiteSettings(),
-    getProducts({ includeInactive: false }),
-    getReviews({ status: "approved" }),
-    getFaqs(false),
-  ]);
+  const { settings, products, reviews, faqs, errorMessage } =
+    await loadHomePageDataSSR();
 
   const featuredProducts = products.some((p) => p.is_featured)
     ? products.filter((p) => p.is_featured)
@@ -150,7 +147,13 @@ export default async function HomePage() {
             </Link>
           </div>
 
-          {featuredProducts.length === 0 ? (
+          {errorMessage ? (
+            <StorefrontDataNotice
+              className="mt-10"
+              title="Products temporarily unavailable"
+              message={errorMessage}
+            />
+          ) : featuredProducts.length === 0 ? (
             <div className="mt-10 rounded-3xl border border-dashed border-slate-200 bg-[#F4F9FC] p-12 text-center text-sm text-[#64748B]">
               No active products published yet. Add products from the Admin
               Dashboard.

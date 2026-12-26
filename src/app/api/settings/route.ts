@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getSiteSettings, updateSiteSettings } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { apiErrorResponse } from "@/lib/apiError";
+import { requireAdminUser } from "@/lib/firebaseAuthServer";
+import {
+  getSiteSettingsWithFallback,
+  updateSiteSettings,
+} from "@/lib/firestoreRepository";
 
 const settingsSchema = z.object({
   announcement_text: z.string().max(300).optional(),
@@ -36,20 +40,21 @@ const settingsSchema = z.object({
 
 export async function GET() {
   try {
-    const settings = await getSiteSettings();
-    return NextResponse.json({ settings });
+    const settings = await getSiteSettingsWithFallback();
+    return NextResponse.json(
+      { settings },
+      { headers: { "Cache-Control": "public, max-age=30" } }
+    );
   } catch (err) {
-    console.error("GET /api/settings error:", err);
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    return apiErrorResponse(err, "Unable to load settings.", "GET /api/settings");
   }
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdminUser(req);
+  if (auth.response || !auth.user) return auth.response!;
+
   try {
-    const admin = await requireAdmin();
-    if (!admin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
     const body = await req.json();
     const parsed = settingsSchema.safeParse(body);
     if (!parsed.success) {
@@ -58,13 +63,13 @@ export async function PATCH(req: NextRequest) {
         { status: 400 }
       );
     }
-    const settings = await updateSiteSettings(parsed.data);
+    const settings = await updateSiteSettings(auth.user, parsed.data);
     return NextResponse.json({ settings });
   } catch (err) {
-    console.error("PATCH /api/settings error:", err);
-    return NextResponse.json(
-      { error: "Failed to save settings." },
-      { status: 500 }
+    return apiErrorResponse(
+      err,
+      "Failed to save settings.",
+      "PATCH /api/settings"
     );
   }
 }

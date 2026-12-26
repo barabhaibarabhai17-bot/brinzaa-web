@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Factory, PackageCheck, ShieldCheck } from "lucide-react";
-import { getSiteSettings } from "@/lib/db";
+import { loadSiteSettingsSSR } from "@/lib/storefrontData";
 
 export const metadata: Metadata = {
   title: "About BRINZAA",
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AboutPage() {
-  const settings = await getSiteSettings();
+  const { settings } = await loadSiteSettingsSSR();
 
   return (
     <div>

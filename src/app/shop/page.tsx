@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { getCategories, getProducts } from "@/lib/db";
+import { loadStorefrontCatalogSSR } from "@/lib/storefrontData";
 import { ShopCatalogClient } from "@/components/ShopCatalogClient";
+import { StorefrontDataNotice } from "@/components/StorefrontDataNotice";
 
 export const metadata: Metadata = {
   title: "Shop BRINZAA Washing Powder",
@@ -19,10 +20,8 @@ export default async function ShopPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const sp = await searchParams;
-  const [products, categories] = await Promise.all([
-    getProducts({ includeInactive: false }),
-    getCategories(false),
-  ]);
+  const { products, categories, errorMessage } =
+    await loadStorefrontCatalogSSR();
 
   return (
     <div className="bg-white">
@@ -55,11 +54,18 @@ export default async function ShopPage({
 
       {/* Catalog Section */}
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-        <ShopCatalogClient
-          initialProducts={products}
-          categories={categories}
-          initialQuery={sp.q || ""}
-        />
+        {errorMessage ? (
+          <StorefrontDataNotice
+            title="Catalog temporarily unavailable"
+            message={errorMessage}
+          />
+        ) : (
+          <ShopCatalogClient
+            initialProducts={products}
+            categories={categories}
+            initialQuery={sp.q || ""}
+          />
+        )}
       </div>
     </div>
   );

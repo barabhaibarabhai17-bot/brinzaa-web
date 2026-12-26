@@ -16,7 +16,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { CartDrawer } from "@/components/CartDrawer";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { FloatingActions } from "@/components/FloatingActions";
-import { getSiteSettings } from "@/lib/db";
+import { loadSiteSettingsSSR } from "@/lib/storefrontData";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
@@ -91,7 +91,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const settings = await getSiteSettings();
+  const { settings } = await loadSiteSettingsSSR();
   const activeTheme = settings.theme_preset || "signature-blue";
 
   const orgJsonLd = {

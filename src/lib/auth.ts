@@ -1,6 +1,12 @@
 import crypto from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { UserProfile } from "@/types";
+import {
+  FIREBASE_SESSION_COOKIE_NAME,
+  resolveServerIsAdmin,
+  verifyFirebaseIdToken,
+  verifyFirebaseSessionCookieToken,
+} from "./firebaseAuthServer";
 import {
   createServerSupabaseClient,
   isSupabaseServerConfigured,
@@ -9,13 +15,15 @@ import { createAdminSupabaseClient } from "./supabase/admin";
 
 export const SESSION_COOKIE_NAME = "brinzaa_session";
 
-function getSessionSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    "brinzaa-dev-only-session-secret-change-in-production"
-  );
+function getLegacySessionSecret(): string | null {
+  const val = process.env.SESSION_SECRET?.trim();
+  return val && val.length > 0 ? val : null;
 }
 
+/**
+ * Retained strictly for compatibility with `src/lib/db.ts` until Phase 4
+ * removes the legacy database module. New auth uses Firebase Authentication.
+ */
 export function hashPassword(password: string, salt?: string): string {
   const actualSalt = salt || crypto.randomBytes(16).toString("hex");
   const derived = crypto
@@ -34,7 +42,7 @@ export function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
-interface SessionPayload {
+interface LegacySessionPayload {
   id: string;
   email: string;
   full_name: string;
@@ -43,31 +51,16 @@ interface SessionPayload {
   exp: number;
 }
 
-export function createSessionToken(
-  user: Omit<SessionPayload, "exp">,
-  ttlSeconds = 60 * 60 * 24 * 7
-): string {
-  const payload: SessionPayload = {
-    ...user,
-    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
-  };
-  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
-    "base64url"
-  );
-  const sig = crypto
-    .createHmac("sha256", getSessionSecret())
-    .update(encoded)
-    .digest("base64url");
-  return `${encoded}.${sig}`;
-}
+export function verifySessionToken(token: string): LegacySessionPayload | null {
+  const secret = getLegacySessionSecret();
+  if (!secret) return null;
 
-export function verifySessionToken(token: string): SessionPayload | null {
   try {
     const parts = token.split(".");
     if (parts.length !== 2) return null;
     const [encoded, sig] = parts;
     const expected = crypto
-      .createHmac("sha256", getSessionSecret())
+      .createHmac("sha256", secret)
       .update(encoded)
       .digest("base64url");
     const sigBuf = Buffer.from(sig);
@@ -76,7 +69,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
     if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
     const payload = JSON.parse(
       Buffer.from(encoded, "base64url").toString("utf8")
-    ) as SessionPayload;
+    ) as LegacySessionPayload;
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
@@ -86,8 +79,61 @@ export function verifySessionToken(token: string): SessionPayload | null {
   }
 }
 
+/**
+ * Resolves the current authenticated user for existing server routes:
+ * 1. Verifies `Authorization: Bearer <firebase-id-token>` via Google JWKs.
+ * 2. Verifies signed `brinzaa_fb_session` HttpOnly cookie (role always re-resolved server-side).
+ * 3. Temporary non-breaking read-only fallback for existing Supabase / legacy cookies until Phase 4.
+ */
 export async function getCurrentUser(): Promise<UserProfile | null> {
-  // Supabase Auth path when configured
+  // 1. Unified Firebase Bearer ID token
+  try {
+    const headerStore = await headers();
+    const authHeader =
+      headerStore.get("authorization") || headerStore.get("Authorization");
+    if (authHeader) {
+      const match = authHeader.match(/^Bearer\s+(.+)$/i);
+      if (match) {
+        const verified = await verifyFirebaseIdToken(match[1].trim());
+        if (!verified) return null;
+        const isAdmin = await resolveServerIsAdmin(verified, verified.idToken);
+        return {
+          id: verified.uid,
+          email: verified.email,
+          full_name: verified.name,
+          phone: "",
+          role: isAdmin ? "admin" : "customer",
+          created_at: new Date(verified.authTime * 1000).toISOString(),
+        };
+      }
+    }
+  } catch {
+    // `headers()` may not be available outside request context
+  }
+
+  // 2. Unified Firebase signed HttpOnly session cookie
+  try {
+    const cookieStore = await cookies();
+    const fbCookie = cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value;
+    if (fbCookie) {
+      const session = await verifyFirebaseSessionCookieToken(fbCookie);
+      if (session) {
+        const isAdmin = await resolveServerIsAdmin(session);
+        return {
+          id: session.uid,
+          email: session.email,
+          full_name: session.name,
+          phone: "",
+          role: isAdmin ? "admin" : "customer",
+          created_at: new Date(session.iat * 1000).toISOString(),
+        };
+      }
+    }
+  } catch {
+    // `cookies()` unavailable outside request context
+  }
+
+  // 3. Temporary Supabase read-only bridge (if configured externally)
   if (isSupabaseServerConfigured()) {
     const supabase = await createServerSupabaseClient();
     if (supabase) {
@@ -119,7 +165,7 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
     }
   }
 
-  // Signed HTTP-only cookie fallback for local evaluation
+  // 4. Temporary legacy signed cookie (only when SESSION_SECRET is configured)
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;

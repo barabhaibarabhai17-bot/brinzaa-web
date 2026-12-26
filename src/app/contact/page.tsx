@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Mail, MapPin, Phone } from "lucide-react";
-import { getSiteSettings } from "@/lib/db";
+import { loadSiteSettingsSSR } from "@/lib/storefrontData";
 import { ContactFormClient } from "@/components/ContactFormClient";
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ContactPage() {
-  const settings = await getSiteSettings();
+  const { settings } = await loadSiteSettingsSSR();
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">

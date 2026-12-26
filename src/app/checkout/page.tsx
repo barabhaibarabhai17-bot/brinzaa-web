@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { getSiteSettings } from "@/lib/db";
+import { loadSiteSettingsSSR } from "@/lib/storefrontData";
 import { getPaymentGatewayStatus } from "@/lib/payments/gateway";
 import { CheckoutClient } from "@/components/CheckoutClient";
+import { StorefrontDataNotice } from "@/components/StorefrontDataNotice";
 
 export const metadata: Metadata = {
   title: "Checkout",
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function CheckoutPage() {
-  const settings = await getSiteSettings();
+  const { settings, errorMessage } = await loadSiteSettingsSSR();
   const gateway = getPaymentGatewayStatus();
 
   return (
@@ -25,6 +26,14 @@ export default async function CheckoutPage() {
           Complete Your Order
         </h1>
       </div>
+
+      {errorMessage && (
+        <StorefrontDataNotice
+          className="mb-6"
+          title="Order processing temporarily unavailable"
+          message={errorMessage}
+        />
+      )}
 
       <CheckoutClient
         initialSettings={settings}

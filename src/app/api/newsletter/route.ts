@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { subscribeNewsletter } from "@/lib/db";
+import { apiErrorResponse } from "@/lib/apiError";
+import { subscribeNewsletter } from "@/lib/firestoreRepository";
+import {
+  checkRateLimit,
+  getClientIp,
+  isHoneypotTriggered,
+  rateLimitResponse,
+} from "@/lib/rateLimit";
 
 const newsletterSchema = z.object({
-  email: z.string().email("Please enter a valid email address."),
+  email: z.string().email("Please enter a valid email address.").max(160),
   consent: z.literal(true, {
     errorMap: () => ({
       message: "Please agree to the Privacy Policy before subscribing.",
@@ -12,8 +19,24 @@ const newsletterSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(`newsletter:ip:${ip}`, 5, 30 * 60 * 1000);
+  if (!limit.allowed) {
+    return rateLimitResponse(
+      limit.retryAfterSeconds,
+      "Too many subscription attempts. Please try again later."
+    );
+  }
+
   try {
     const body = await req.json();
+    if (isHoneypotTriggered(body)) {
+      return NextResponse.json({
+        success: true,
+        message: "Thank you for subscribing to BRINZAA updates.",
+      });
+    }
+
     const parsed = newsletterSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -27,10 +50,10 @@ export async function POST(req: NextRequest) {
       message: "Thank you for subscribing to BRINZAA updates.",
     });
   } catch (err) {
-    console.error("POST /api/newsletter error:", err);
-    return NextResponse.json(
-      { error: "Subscription failed. Please try again." },
-      { status: 500 }
+    return apiErrorResponse(
+      err,
+      "Subscription failed. Please try again.",
+      "POST /api/newsletter"
     );
   }
 }

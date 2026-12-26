@@ -42,7 +42,7 @@ import {
   PAYMENT_STATUS_META,
 } from "@/lib/format";
 import { THEME_PRESETS, type ThemePreset } from "@/lib/themes";
-import { useFirebase } from "./FirebaseProvider";
+import { mapFirebaseAuthError, useFirebase } from "./FirebaseProvider";
 import {
   checkIsDatabaseSeededFS,
   deleteContactFS,
@@ -110,7 +110,11 @@ export function AdminDashboardClient() {
     firebaseUser,
     authReady,
     isFirebaseAdmin,
+    getAuthHeaders,
+    syncServerSession,
     signInWithGoogle,
+    signInWithEmail,
+    sendPasswordReset,
     signOutFirebase,
   } = useFirebase();
 
@@ -119,6 +123,8 @@ export function AdminDashboardClient() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [cloudSeeded, setCloudSeeded] = useState<boolean | null>(null);
   const [seedingCloud, setSeedingCloud] = useState(false);
 
@@ -274,15 +280,16 @@ export function AdminDashboardClient() {
       return;
     }
 
+    const authHeaders = await getAuthHeaders();
     const [ovRes, prodRes, ordRes, revRes, setRes, faqRes, inboxRes] =
       await Promise.all([
-        fetch("/api/admin/overview"),
-        fetch("/api/products?includeInactive=true"),
-        fetch("/api/orders"),
-        fetch("/api/reviews?all=true"),
-        fetch("/api/settings"),
-        fetch("/api/faqs?all=true"),
-        fetch("/api/admin/inbox"),
+        fetch("/api/admin/overview", { headers: authHeaders }),
+        fetch("/api/products?includeInactive=true", { headers: authHeaders }),
+        fetch("/api/orders", { headers: authHeaders }),
+        fetch("/api/reviews?all=true", { headers: authHeaders }),
+        fetch("/api/settings", { headers: authHeaders }),
+        fetch("/api/faqs?all=true", { headers: authHeaders }),
+        fetch("/api/admin/inbox", { headers: authHeaders }),
       ]);
 
     if (ovRes.ok) {
@@ -332,20 +339,12 @@ export function AdminDashboardClient() {
   const checkAuth = useCallback(async () => {
     setCheckingAuth(true);
     try {
-      if (isFirebaseAdmin && firebaseUser) {
-        setUser({
-          id: firebaseUser.uid,
-          email: firebaseUser.email || "",
-          full_name: firebaseUser.displayName || "BRINZAA Administrator",
-          phone: "",
-          role: "admin",
-          created_at: new Date().toISOString(),
-        });
-        await loadAll();
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/auth/me", { headers });
+      if (!res.ok) {
+        setUser(null);
         return;
       }
-
-      const res = await fetch("/api/auth/me");
       const data = await res.json();
       if (data.user?.role === "admin") {
         setUser(data.user);
@@ -356,30 +355,35 @@ export function AdminDashboardClient() {
     } finally {
       setCheckingAuth(false);
     }
-  }, [firebaseUser, isFirebaseAdmin, loadAll]);
+  }, [getAuthHeaders, loadAll]);
 
   useEffect(() => {
     if (authReady) {
       void checkAuth();
     }
-  }, [authReady, checkAuth]);
+  }, [authReady, firebaseUser, isFirebaseAdmin, checkAuth]);
 
   const handleGoogleAdminLogin = async () => {
     setLoginError(null);
+    setLoginNotice(null);
+    setLoginSubmitting(true);
     try {
       const signedIn = await signInWithGoogle();
       if (!signedIn) return;
-      if (
-        signedIn.email?.toLowerCase() !== "barabhaibarabhai17@gmail.com"
-      ) {
+      const synced = await syncServerSession(signedIn);
+      if (synced.user?.role !== "admin") {
+        await signOutFirebase();
+        setUser(null);
         setLoginError(
-          `Signed in as ${signedIn.email}. Only the authorized store owner account has admin access.`
+          `Signed in as ${signedIn.email || "this account"}. Only authorized administrator accounts have access.`
         );
+        return;
       }
+      await checkAuth();
     } catch (err) {
-      setLoginError(
-        err instanceof Error ? err.message : "Google sign-in failed."
-      );
+      setLoginError(mapFirebaseAuthError(err));
+    } finally {
+      setLoginSubmitting(false);
     }
   };
 
@@ -402,29 +406,48 @@ export function AdminDashboardClient() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: loginEmail, password: loginPassword }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setLoginError(data.error || "Invalid credentials.");
+    setLoginNotice(null);
+    setLoginSubmitting(true);
+    try {
+      const signedIn = await signInWithEmail(loginEmail, loginPassword);
+      const synced = await syncServerSession(signedIn);
+      if (synced.user?.role !== "admin") {
+        await signOutFirebase();
+        setUser(null);
+        setLoginError("This account does not have administrator privileges.");
+        return;
+      }
+      setLoginPassword("");
+      await checkAuth();
+    } catch (err) {
+      setLoginError(mapFirebaseAuthError(err));
+    } finally {
+      setLoginSubmitting(false);
+    }
+  };
+
+  const handleAdminPasswordReset = async () => {
+    setLoginError(null);
+    setLoginNotice(null);
+    if (!loginEmail.trim()) {
+      setLoginError("Enter your administrator email address above first.");
       return;
     }
-    if (data.user?.role !== "admin") {
-      setLoginError("This account does not have administrator privileges.");
-      return;
+    try {
+      await sendPasswordReset(loginEmail);
+      setLoginNotice("Password reset link sent. Please check your inbox.");
+    } catch (err) {
+      setLoginError(mapFirebaseAuthError(err));
     }
-    await checkAuth();
   };
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    if (firebaseUser) {
-      await signOutFirebase();
-    }
+    await signOutFirebase();
     setUser(null);
+    setOrders([]);
+    setCustomers([]);
+    setMessages([]);
+    setSubscribers([]);
   };
 
   const handleCreateProduct = async (e: React.FormEvent) => {
@@ -480,9 +503,10 @@ export function AdminDashboardClient() {
       return;
     }
 
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/products", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         name: pName,
         category_id: pCategory || categories[0]?.id,
@@ -596,9 +620,10 @@ export function AdminDashboardClient() {
       return;
     }
 
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch(`/api/products/${editingProductId}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         name: eName.trim(),
         category_id: eCategory,
@@ -644,7 +669,10 @@ export function AdminDashboardClient() {
       await loadAll();
       return;
     }
-    const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/products/${id}`, {
+      method: "DELETE",
+      headers: await getAuthHeaders(),
+    });
     if (res.ok) {
       flashNotice("Product deleted.");
       await loadAll();
@@ -660,6 +688,7 @@ export function AdminDashboardClient() {
     }
     const res = await fetch(`/api/admin/inbox?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
+      headers: await getAuthHeaders(),
     });
     if (res.ok) {
       flashNotice("Message removed.");
@@ -699,14 +728,18 @@ export function AdminDashboardClient() {
       }
       return;
     }
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch(`/api/orders/${id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(patch),
     });
     if (res.ok) {
       flashNotice("Order updated.");
       await loadAll();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      flashNotice(data.error || "Could not update order.");
     }
   };
 
@@ -720,9 +753,10 @@ export function AdminDashboardClient() {
       await loadAll();
       return;
     }
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     await fetch(`/api/reviews/${id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ status }),
     });
     flashNotice(`Review ${status}.`);
@@ -736,7 +770,10 @@ export function AdminDashboardClient() {
       await loadAll();
       return;
     }
-    await fetch(`/api/reviews/${id}`, { method: "DELETE" });
+    await fetch(`/api/reviews/${id}`, {
+      method: "DELETE",
+      headers: await getAuthHeaders(),
+    });
     flashNotice("Review deleted.");
     await loadAll();
   };
@@ -754,9 +791,10 @@ export function AdminDashboardClient() {
       await loadAll();
       return;
     }
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/settings", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(settings),
     });
     if (res.ok) {
@@ -785,9 +823,10 @@ export function AdminDashboardClient() {
       await loadAll();
       return;
     }
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/faqs", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         question: newFaqQ,
         answer: newFaqA,
@@ -810,7 +849,10 @@ export function AdminDashboardClient() {
       await loadAll();
       return;
     }
-    await fetch(`/api/faqs?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await fetch(`/api/faqs?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: await getAuthHeaders(),
+    });
     flashNotice("FAQ removed.");
     await loadAll();
   };
@@ -841,8 +883,9 @@ export function AdminDashboardClient() {
 
           <button
             type="button"
+            disabled={loginSubmitting}
             onClick={handleGoogleAdminLogin}
-            className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-[#102B50] transition hover:border-[#167BC0] hover:bg-[#F4F9FC]"
+            className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-[#102B50] transition hover:border-[#167BC0] hover:bg-[#F4F9FC] disabled:opacity-60"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -875,6 +918,7 @@ export function AdminDashboardClient() {
             <input
               type="email"
               required
+              autoComplete="email"
               value={loginEmail}
               onChange={(e) => setLoginEmail(e.target.value)}
               placeholder="Admin Email"
@@ -883,11 +927,26 @@ export function AdminDashboardClient() {
             <input
               type="password"
               required
+              autoComplete="current-password"
               value={loginPassword}
               onChange={(e) => setLoginPassword(e.target.value)}
               placeholder="Password"
               className="w-full rounded-xl border border-slate-200 bg-[#F4F9FC]/60 px-4 py-3 text-sm outline-none focus:border-[#167BC0]"
             />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleAdminPasswordReset}
+                className="text-xs font-medium text-[#167BC0] hover:underline"
+              >
+                Forgot password?
+              </button>
+            </div>
+            {loginNotice && (
+              <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                {loginNotice}
+              </p>
+            )}
             {loginError && (
               <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
                 {loginError}
@@ -895,9 +954,10 @@ export function AdminDashboardClient() {
             )}
             <button
               type="submit"
-              className="w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#167BC0]"
+              disabled={loginSubmitting}
+              className="w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#167BC0] disabled:opacity-60"
             >
-              Sign In with Password
+              {loginSubmitting ? "Verifying..." : "Sign In with Password"}
             </button>
           </form>
         </div>
@@ -1090,8 +1150,10 @@ export function AdminDashboardClient() {
                         try {
                           const fd = new FormData();
                           fd.append("file", file);
+                          const uploadHeaders = await getAuthHeaders();
                           const res = await fetch("/api/admin/upload", {
                             method: "POST",
+                            headers: uploadHeaders,
                             body: fd,
                           });
                           const data = await res.json();
@@ -1238,8 +1300,10 @@ export function AdminDashboardClient() {
                           try {
                             const fd = new FormData();
                             fd.append("file", file);
+                            const uploadHeaders = await getAuthHeaders();
                             const res = await fetch("/api/admin/upload", {
                               method: "POST",
+                              headers: uploadHeaders,
                               body: fd,
                             });
                             const data = await res.json();

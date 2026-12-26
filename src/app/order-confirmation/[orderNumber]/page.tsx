@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Package, ArrowRight } from "lucide-react";
-import { getOrderByNumber } from "@/lib/db";
+import { CheckCircle2, Package, ArrowRight, ShieldCheck } from "lucide-react";
+import { loadOrderConfirmationSSR } from "@/lib/storefrontData";
+import { StorefrontDataNotice } from "@/components/StorefrontDataNotice";
 import {
   formatDate,
   formatPkr,
@@ -13,16 +14,93 @@ export const dynamic = "force-dynamic";
 
 export default async function OrderConfirmationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ orderNumber: string }>;
+  searchParams: Promise<{ token?: string }>;
 }) {
   const { orderNumber } = await params;
-  const order = await getOrderByNumber(decodeURIComponent(orderNumber));
+  const sp = await searchParams;
+  const decodedOrderNumber = decodeURIComponent(orderNumber);
 
-  if (!order) {
+  const result = await loadOrderConfirmationSSR(
+    decodedOrderNumber,
+    typeof sp.token === "string" ? sp.token : undefined
+  );
+
+  if (result.status === "unavailable" && result.errorMessage) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
+        <StorefrontDataNotice
+          title="Order details temporarily unavailable"
+          message={result.errorMessage}
+        />
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link
+            href="/track-order"
+            className="inline-flex items-center gap-2 rounded-full bg-[#102B50] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#167BC0]"
+          >
+            Track Order
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/shop"
+            className="inline-flex items-center rounded-full border border-slate-200 px-6 py-3 text-sm font-bold text-[#172B49] hover:border-[#167BC0]"
+          >
+            Continue Shopping
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (result.status === "not_found") {
     notFound();
   }
 
+  if (result.status === "verification_required" || !result.summary) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6 sm:py-20">
+        <div className="rounded-[2rem] border border-slate-200/70 bg-white p-8 text-center sm:p-10">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F4F9FC] text-[#167BC0]">
+            <ShieldCheck className="h-7 w-7" />
+          </div>
+          <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.22em] text-[#167BC0]">
+            Order Protection
+          </p>
+          <h1 className="mt-2 font-display text-2xl font-semibold text-[#102B50] sm:text-3xl">
+            Verify Your Order to View Details
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#64748B]">
+            For customer privacy, order confirmation details for{" "}
+            <span className="font-bold tabular-nums text-[#102B50]">
+              {decodedOrderNumber}
+            </span>{" "}
+            require either a valid checkout confirmation link, signing in to the
+            account used to place the order, or verifying with your phone number
+            on our Track Order page.
+          </p>
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <Link
+              href="/track-order"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#102B50] px-7 py-3.5 text-sm font-bold text-white transition hover:bg-[#167BC0]"
+            >
+              Track Order
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/account"
+              className="inline-flex items-center justify-center rounded-full border border-slate-200 px-7 py-3.5 text-sm font-bold text-[#172B49] hover:border-[#167BC0]"
+            >
+              Sign In to Account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const order = result.summary;
   const statusMeta =
     ORDER_STATUS_META[order.order_status] || ORDER_STATUS_META.pending;
 

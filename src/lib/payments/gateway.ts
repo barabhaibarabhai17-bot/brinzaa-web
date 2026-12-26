@@ -1,5 +1,5 @@
-import crypto from "crypto";
 import type { Order } from "@/types";
+import { timingSafeEqualStrings, utf8ToBytes } from "../cryptoWeb";
 
 export interface PaymentGatewayStatus {
   configured: boolean;
@@ -42,7 +42,7 @@ export interface InitiatePaymentResult {
  * Intentionally NEVER simulates a successful payment when credentials are missing.
  */
 export async function initiateOnlinePayment(
-  order: Order
+  order: Pick<Order, "order_number" | "total_pkr" | "payment_method">
 ): Promise<InitiatePaymentResult> {
   const status = getPaymentGatewayStatus();
   if (!status.configured) {
@@ -65,22 +65,42 @@ export async function initiateOnlinePayment(
 }
 
 /**
- * Verifies HMAC-SHA256 webhook signature from the payment gateway.
+ * Verifies hex HMAC-SHA256 webhook signature using Web Crypto (Cloudflare Workers compatible).
  */
-export function verifyWebhookSignature(
+export async function verifyWebhookSignature(
   rawBody: string,
   signatureHeader: string | null
-): boolean {
+): Promise<boolean> {
   const secret = process.env.PAYMENT_WEBHOOK_SECRET?.trim();
   if (!secret || !signatureHeader) return false;
 
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(rawBody)
-    .digest("hex");
+  try {
+    const keyData = utf8ToBytes(secret);
+    const keyBuf = new Uint8Array(keyData.byteLength);
+    keyBuf.set(keyData);
 
-  const sigBuf = Buffer.from(signatureHeader.trim());
-  const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length) return false;
-  return crypto.timingSafeEqual(sigBuf, expBuf);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      keyBuf.buffer,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+
+    const bodyData = utf8ToBytes(rawBody);
+    const bodyBuf = new Uint8Array(bodyData.byteLength);
+    bodyBuf.set(bodyData);
+
+    const digest = await crypto.subtle.sign("HMAC", key, bodyBuf.buffer);
+    const expectedHex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    return timingSafeEqualStrings(
+      signatureHeader.trim().toLowerCase(),
+      expectedHex
+    );
+  } catch {
+    return false;
+  }
 }
