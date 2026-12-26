@@ -5,6 +5,8 @@
     "": {
       "name": "brinzaa-web",
       "dependencies": {
+        "@fontsource/playfair-display": "^6.0.0",
+        "@fontsource/plus-jakarta-sans": "^6.0.0",
         "@supabase/ssr": "^0.6.1",
         "@supabase/supabase-js": "^2.49.4",
         "firebase": "^13.5.1",
@@ -140,6 +142,10 @@
     "@firebase/util": ["@firebase/util@1.15.4", "", { "dependencies": { "tslib": "^2.1.0" }, "hasInstallScript": true }, "sha512-gH8uzWK4Iar/utbiSDqYTaCFVI9rGDGgbGt6eebInKmobQ+jm5aWvDPsFG8YJ9aP+rk/gOYNWa7XFSTS1+aXbA=="],
 
     "@firebase/webchannel-wrapper": ["@firebase/webchannel-wrapper@1.0.7", "", {}, "sha512-phBFwieDLvkZGYN9CE9ZFNEIoBVksprzsnCzQejCmCHtgwCXReeuRpoEGN9C4EbhONztv8NRV1tau6Rb9pONwQ=="],
+
+    "@fontsource/playfair-display": ["@fontsource/playfair-display@6.0.0", "", {}, "sha512-2bn/RUl+AumclZLBf3w1CVtU866YfQ3u/xX9PYVU72Dm9fhrhVmOXZwOQJIjxDRM1rFqark4lSnqSmK8L/YKzw=="],
+
+    "@fontsource/plus-jakarta-sans": ["@fontsource/plus-jakarta-sans@6.0.0", "", {}, "sha512-wvclWJ8jEtJmGTOdk2bh+VuZuihrk2ziyr+bHupgzIfiHloP5gSuSCs/fwNAMkYx6HOWb9eC0GaWi4vvyCI/Tw=="],
 
     "@grpc/grpc-js": ["@grpc/grpc-js@1.14.7", "", { "dependencies": { "@grpc/proto-loader": "^0.8.0", "@js-sdsl/ordered-map": "^4.4.2" } }, "sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ=="],
 

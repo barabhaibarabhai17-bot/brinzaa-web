@@ -7,11 +7,13 @@
   --color-surface: var(--brinzaa-light, #F5F8FB);
   --color-ink: var(--brinzaa-ink, #14263E);
   --color-muted: #5C6E84;
-  --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-playfair), "Playfair Display", Georgia, Cambria, serif;
+  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-playfair), Georgia, Cambria, serif;
 }
 
 :root {
+  --font-plus-jakarta: "Plus Jakarta Sans";
+  --font-playfair: "Playfair Display";
   --brinzaa-navy: #0E223D;
   --brinzaa-blue: #1B649B;
   --brinzaa-accent: #28A9E8;

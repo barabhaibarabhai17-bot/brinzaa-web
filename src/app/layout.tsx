@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
+import "@fontsource/plus-jakarta-sans/latin-400.css";
+import "@fontsource/plus-jakarta-sans/latin-500.css";
+import "@fontsource/plus-jakarta-sans/latin-600.css";
+import "@fontsource/plus-jakarta-sans/latin-700.css";
+import "@fontsource/plus-jakarta-sans/latin-800.css";
+import "@fontsource/playfair-display/latin-500.css";
+import "@fontsource/playfair-display/latin-600.css";
+import "@fontsource/playfair-display/latin-700.css";
 import "./globals.css";
 import { FirebaseProvider } from "@/components/FirebaseProvider";
 import { CartProvider } from "@/components/CartContext";
@@ -10,20 +17,6 @@ import { CartDrawer } from "@/components/CartDrawer";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { FloatingActions } from "@/components/FloatingActions";
 import { getSiteSettings } from "@/lib/db";
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-plus-jakarta",
-  display: "swap",
-});
-
-const playfairDisplay = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-playfair",
-  display: "swap",
-});
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
@@ -129,11 +122,7 @@ export default async function RootLayout({
   };
 
   return (
-    <html
-      lang="en"
-      data-theme={activeTheme}
-      className={`${plusJakarta.variable} ${playfairDisplay.variable}`}
-    >
+    <html lang="en" data-theme={activeTheme}>
       <body className="flex min-h-screen flex-col bg-white text-[#14263E]">
         <script
           type="application/ld+json"
