@@ -58,7 +58,7 @@ export function SiteHeader({
       )}
 
       {/* Main Navigation Bar */}
-      <div className="border-b border-slate-100 bg-white/95 backdrop-blur-md">
+      <div className="border-b border-slate-200/70 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-[74px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           {/* Mobile menu toggle + Logo */}
           <div className="flex items-center gap-3">
@@ -89,7 +89,7 @@ export function SiteHeader({
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`text-sm font-semibold transition ${
+                  className={`text-[13px] font-semibold tracking-[0.02em] transition ${
                     active
                       ? "text-[#167BC0]"
                       : "text-[#172B49] hover:text-[#167BC0]"
@@ -101,7 +101,7 @@ export function SiteHeader({
             })}
             <Link
               href="/track-order"
-              className={`text-sm font-semibold transition ${
+              className={`text-[13px] font-semibold tracking-[0.02em] transition ${
                 pathname.startsWith("/track-order")
                   ? "text-[#167BC0]"
                   : "text-[#64748B] hover:text-[#167BC0]"

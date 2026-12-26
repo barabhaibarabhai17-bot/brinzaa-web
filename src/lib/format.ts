@@ -98,3 +98,19 @@ export const PAYMENT_STATUS_META: Record<
     className: "bg-purple-50 text-purple-800 border-purple-200",
   },
 };
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  cod: "Cash on Delivery (COD)",
+  jazzcash: "JazzCash Transfer",
+  easypaisa: "EasyPaisa Transfer",
+  bank_transfer: "Bank Transfer",
+  online: "Online Card / Gateway",
+};
+
+export function makeTrackingKey(orderNumber: string, phone: string): string {
+  const num = orderNumber.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  const cleanPhone = normalizePakistanPhone(phone)
+    .replace(/^\+92/, "0")
+    .replace(/[^0-9]/g, "");
+  return `${num}_${cleanPhone}`;
+}

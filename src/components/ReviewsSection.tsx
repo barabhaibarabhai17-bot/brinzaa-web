@@ -5,6 +5,8 @@ import { MessageSquarePlus, Star, CheckCircle2 } from "lucide-react";
 import type { Product, Review } from "@/types";
 import { formatDate } from "@/lib/format";
 
+import { submitReviewFS } from "@/lib/firestoreStore";
+
 interface ReviewsSectionProps {
   reviews: Review[];
   products: Product[];
@@ -48,6 +50,19 @@ export function ReviewsSection({ reviews, products }: ReviewsSectionProps) {
           text: data.error || "Could not submit your review.",
         });
       } else {
+        try {
+          await submitReviewFS({
+            id: `rev-${Date.now()}`,
+            product_id: productId || products[0]?.id || "prod-brinzaa-washing-powder",
+            author_name: authorName.trim(),
+            city: city.trim(),
+            rating,
+            title: title.trim(),
+            comment: comment.trim(),
+          });
+        } catch (cloudErr) {
+          console.error("Cloud review backup error:", cloudErr);
+        }
         setFeedback({
           type: "success",
           text:

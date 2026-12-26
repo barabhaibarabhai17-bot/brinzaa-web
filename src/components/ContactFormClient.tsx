@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { CheckCircle2, Send } from "lucide-react";
 
+import { submitContactFS } from "@/lib/firestoreStore";
+
 export function ContactFormClient() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -29,6 +31,19 @@ export function ContactFormClient() {
       if (!res.ok) {
         setFeedback({ type: "error", text: data.error || "Failed to send." });
       } else {
+        try {
+          await submitContactFS({
+            id: `msg-${Date.now()}`,
+            name: name.trim(),
+            email: email.trim(),
+            phone: phone.trim(),
+            subject: subject.trim(),
+            message: message.trim(),
+            created_at: new Date().toISOString(),
+          });
+        } catch (cloudErr) {
+          console.error("Cloud contact backup error:", cloudErr);
+        }
         setFeedback({ type: "success", text: data.message });
         setName("");
         setEmail("");

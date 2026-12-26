@@ -1,51 +1,53 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-navy: var(--brinzaa-navy, #102B50);
-  --color-brand: var(--brinzaa-blue, #167BC0);
+  --color-navy: var(--brinzaa-navy, #0E223D);
+  --color-brand: var(--brinzaa-blue, #1B649B);
   --color-accent: var(--brinzaa-accent, #28A9E8);
-  --color-surface: var(--brinzaa-light, #F4F9FC);
-  --color-ink: var(--brinzaa-ink, #172B49);
-  --color-muted: #64748B;
+  --color-surface: var(--brinzaa-light, #F5F8FB);
+  --color-ink: var(--brinzaa-ink, #14263E);
+  --color-muted: #5C6E84;
   --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-playfair), "Playfair Display", Georgia, Cambria, serif;
 }
 
 :root {
-  --brinzaa-navy: #102B50;
-  --brinzaa-blue: #167BC0;
+  --brinzaa-navy: #0E223D;
+  --brinzaa-blue: #1B649B;
   --brinzaa-accent: #28A9E8;
   --brinzaa-white: #FFFFFF;
-  --brinzaa-light: #F4F9FC;
-  --brinzaa-ink: #172B49;
-  --brinzaa-muted: #64748B;
+  --brinzaa-light: #F5F8FB;
+  --brinzaa-ink: #14263E;
+  --brinzaa-muted: #5C6E84;
+  --brinzaa-hairline: rgba(14, 34, 61, 0.08);
 }
 
-/* Dynamic Theme Presets (controlled from Admin Dashboard > Website & FAQs) */
+/* Dynamic Theme Presets (controlled from Admin Dashboard > Website & Payments) */
 html[data-theme="aqua-teal"] {
-  --brinzaa-navy: #0B3B48;
-  --brinzaa-blue: #0D9488;
+  --brinzaa-navy: #0B333E;
+  --brinzaa-blue: #0F766E;
   --brinzaa-accent: #2DD4BF;
-  --brinzaa-light: #F0FDFA;
-  --brinzaa-ink: #134E4A;
+  --brinzaa-light: #F2FAF9;
+  --brinzaa-ink: #134040;
 }
 
 html[data-theme="royal-indigo"] {
-  --brinzaa-navy: #1E1B4B;
-  --brinzaa-blue: #4338CA;
+  --brinzaa-navy: #1B1942;
+  --brinzaa-blue: #3B36A8;
   --brinzaa-accent: #818CF8;
-  --brinzaa-light: #EEF2FF;
-  --brinzaa-ink: #1E1B4B;
+  --brinzaa-light: #F2F3FB;
+  --brinzaa-ink: #1B1942;
 }
 
 html[data-theme="crisp-slate"] {
   --brinzaa-navy: #0F172A;
-  --brinzaa-blue: #2563EB;
+  --brinzaa-blue: #1D4ED8;
   --brinzaa-accent: #60A5FA;
-  --brinzaa-light: #F8FAFC;
+  --brinzaa-light: #F6F8FA;
   --brinzaa-ink: #1E293B;
 }
 
-/* Remap existing hardcoded utility palette classes cleanly so theme changes apply everywhere */
+/* Remap utility palette classes cleanly so theme presets apply everywhere */
 [class*="bg-[#102B50]"] {
   background-color: var(--brinzaa-navy) !important;
 }
@@ -101,6 +103,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Editorial serif balance on primary headings */
+h1,
+h2 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+  letter-spacing: -0.015em;
+}
+
 /* Mobile bottom bar safe-area spacing */
 @media (max-width: 767px) {
   body {
@@ -109,7 +119,7 @@ body {
 }
 
 ::selection {
-  background-color: rgba(40, 169, 232, 0.22);
+  background-color: rgba(40, 169, 232, 0.2);
   color: var(--brinzaa-navy);
 }
 
@@ -139,5 +149,5 @@ body {
   }
 }
 .animate-fade-up {
-  animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
 }

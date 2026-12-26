@@ -2,13 +2,21 @@
 
 import React, { useState } from "react";
 import { PackageSearch, AlertCircle } from "lucide-react";
-import { formatDate, formatPkr, ORDER_STATUS_META } from "@/lib/format";
+import {
+  formatDate,
+  formatPkr,
+  ORDER_STATUS_META,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_STATUS_META,
+} from "@/lib/format";
+import { trackOrderFS } from "@/lib/firestoreStore";
 
 interface TrackedOrder {
   order_number: string;
   order_status: string;
   payment_method: string;
   payment_status: string;
+  payment_reference?: string;
   city: string;
   province: string;
   subtotal_pkr: number;
@@ -38,6 +46,18 @@ export default function TrackOrderPage() {
     setError(null);
     setOrder(null);
     try {
+      // Check capability-keyed Firestore tracking projection first
+      try {
+        const cloudOrder = await trackOrderFS(orderNumber, phone);
+        if (cloudOrder) {
+          setOrder(cloudOrder);
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // Fall through to server lookup
+      }
+
       const res = await fetch("/api/orders/track", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -62,7 +82,7 @@ export default function TrackOrderPage() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F9FC] text-[#167BC0]">
           <PackageSearch className="h-7 w-7" />
         </div>
-        <h1 className="mt-4 text-3xl font-extrabold text-[#102B50] sm:text-4xl">
+        <h1 className="mt-4 font-display text-3xl font-semibold text-[#102B50] sm:text-4xl">
           Track Your Order
         </h1>
         <p className="mt-2 text-sm text-[#64748B]">
@@ -73,11 +93,11 @@ export default function TrackOrderPage() {
 
       <form
         onSubmit={handleTrack}
-        className="mt-8 rounded-3xl border border-slate-100 bg-[#F4F9FC] p-6 sm:p-8"
+        className="mt-8 rounded-3xl border border-slate-200/70 bg-[#F4F9FC] p-6 sm:p-8"
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-[#172B49]">
+            <label className="mb-1.5 block text-xs font-semibold text-[#172B49]">
               Order Number *
             </label>
             <input
@@ -89,7 +109,7 @@ export default function TrackOrderPage() {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-[#172B49]">
+            <label className="mb-1.5 block text-xs font-semibold text-[#172B49]">
               Mobile Number *
             </label>
             <input
@@ -112,25 +132,25 @@ export default function TrackOrderPage() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-5 w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#167BC0] disabled:opacity-60"
+          className="mt-5 w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#167BC0] disabled:opacity-60"
         >
           {loading ? "Checking Status..." : "Check Order Status"}
         </button>
       </form>
 
       {order && (
-        <div className="mt-8 rounded-3xl border border-slate-100 bg-white p-6 shadow-sm sm:p-8">
+        <div className="mt-8 rounded-3xl border border-slate-200/70 bg-white p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                 Order Number
               </p>
-              <p className="text-xl font-extrabold text-[#102B50]">
+              <p className="text-xl font-bold tabular-nums text-[#102B50]">
                 {order.order_number}
               </p>
             </div>
             <span
-              className={`rounded-full border px-4 py-1.5 text-xs font-bold ${
+              className={`rounded-full border px-4 py-1.5 text-xs font-semibold ${
                 ORDER_STATUS_META[order.order_status]?.className ||
                 "bg-slate-100 text-slate-700"
               }`}
@@ -140,7 +160,7 @@ export default function TrackOrderPage() {
             </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
             <div>
               <p className="text-xs text-[#64748B]">Placed On</p>
               <p className="font-semibold text-[#102B50]">
@@ -154,12 +174,32 @@ export default function TrackOrderPage() {
               </p>
             </div>
             <div>
+              <p className="text-xs text-[#64748B]">Payment</p>
+              <p className="font-semibold text-[#102B50]">
+                {PAYMENT_METHOD_LABELS[order.payment_method] ||
+                  order.payment_method}
+              </p>
+              <p className="text-[11px] text-[#64748B]">
+                {PAYMENT_STATUS_META[order.payment_status]?.label ||
+                  order.payment_status}
+              </p>
+            </div>
+            <div>
               <p className="text-xs text-[#64748B]">Total</p>
-              <p className="font-bold text-[#102B50]">
+              <p className="font-bold tabular-nums text-[#102B50]">
                 {formatPkr(order.total_pkr)}
               </p>
             </div>
           </div>
+
+          {order.payment_reference && (
+            <p className="mt-3 text-xs tabular-nums text-[#64748B]">
+              Transfer Reference / TID:{" "}
+              <span className="font-semibold text-[#102B50]">
+                {order.payment_reference}
+              </span>
+            </p>
+          )}
 
           {order.tracking_note && (
             <div className="mt-4 rounded-2xl bg-[#F4F9FC] p-4 text-sm text-[#172B49]">
@@ -174,7 +214,7 @@ export default function TrackOrderPage() {
                 <span>
                   {item.product_name} ({item.variant_label}) × {item.quantity}
                 </span>
-                <span className="font-bold text-[#102B50]">
+                <span className="font-bold tabular-nums text-[#102B50]">
                   {formatPkr(item.line_total_pkr)}
                 </span>
               </li>

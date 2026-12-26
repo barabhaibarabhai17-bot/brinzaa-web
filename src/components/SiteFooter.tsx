@@ -12,16 +12,16 @@ export function SiteFooter({ settings }: SiteFooterProps) {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="bg-[#102B50] text-white">
+    <footer className="border-t border-white/10 bg-[#102B50] text-white">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand Column */}
           <div className="space-y-4">
             <BrinzaaLogo variant="dark" />
-            <p className="text-sm leading-relaxed text-slate-300">
+            <p className="max-w-xs text-sm leading-relaxed text-slate-300/90">
               Powerful Cleaning. Freshness You Can Feel. A Pakistani home-care
-              brand dedicated to clean, dependable everyday laundry washing
-              powder from our own manufacturing operation.
+              brand dedicated to dependable everyday laundry washing powder from
+              our own manufacturing operation.
             </p>
             {(settings.instagram_url || settings.facebook_url) && (
               <div className="flex items-center gap-3 pt-2">

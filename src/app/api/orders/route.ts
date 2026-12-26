@@ -15,7 +15,14 @@ const createOrderSchema = z.object({
   address_line: z.string().min(8, "Complete delivery address is required").max(400),
   postal_code: z.string().max(20).optional().default(""),
   order_notes: z.string().max(500).optional().default(""),
-  payment_method: z.enum(["cod", "online"]),
+  payment_method: z.enum([
+    "cod",
+    "jazzcash",
+    "easypaisa",
+    "bank_transfer",
+    "online",
+  ]),
+  payment_reference: z.string().max(120).optional().default(""),
   items: z
     .array(
       z.object({

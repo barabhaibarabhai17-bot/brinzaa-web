@@ -70,11 +70,14 @@ export async function POST(req: NextRequest) {
       role: user.role,
     });
 
+    const isHttps =
+      req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https" ||
+      req.url.startsWith("https://");
     const res = NextResponse.json({ user });
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      sameSite: isHttps ? "none" : "lax",
+      secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });

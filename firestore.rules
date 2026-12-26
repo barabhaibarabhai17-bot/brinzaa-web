@@ -1,0 +1,362 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Reusable Primitives
+    // ------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'barabhaibarabhai17@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // ------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------------
+    function isValidSettings(data) {
+      return data.keys().hasAll(['hero_headline', 'contact_email', 'shipping_fee_pkr', 'free_shipping_threshold_pkr'])
+        && data.keys().hasOnly([
+          'announcement_text', 'announcement_enabled', 'hero_headline', 'hero_subtext',
+          'about_headline', 'about_body', 'contact_email', 'contact_phone', 'contact_address',
+          'instagram_url', 'facebook_url', 'whatsapp_number',
+          'shipping_fee_pkr', 'free_shipping_threshold_pkr', 'theme_preset',
+          'jazzcash_enabled', 'jazzcash_title', 'jazzcash_number',
+          'easypaisa_enabled', 'easypaisa_title', 'easypaisa_number',
+          'bank_enabled', 'bank_name', 'bank_title', 'bank_account', 'bank_iban',
+          'updated_at'
+        ])
+        && isValidStr(data.hero_headline, 1, 160)
+        && isValidStr(data.contact_email, 3, 160)
+        && data.shipping_fee_pkr is number && data.shipping_fee_pkr >= 0
+        && data.free_shipping_threshold_pkr is number && data.free_shipping_threshold_pkr >= 0
+        && isValidOptStr(data, 'announcement_text', 300)
+        && isValidOptStr(data, 'hero_subtext', 400)
+        && isValidOptStr(data, 'about_headline', 160)
+        && isValidOptStr(data, 'about_body', 3000)
+        && isValidOptStr(data, 'contact_phone', 60)
+        && isValidOptStr(data, 'contact_address', 400)
+        && isValidOptStr(data, 'instagram_url', 300)
+        && isValidOptStr(data, 'facebook_url', 300)
+        && isValidOptStr(data, 'whatsapp_number', 40)
+        && isValidOptStr(data, 'jazzcash_title', 120)
+        && isValidOptStr(data, 'jazzcash_number', 40)
+        && isValidOptStr(data, 'easypaisa_title', 120)
+        && isValidOptStr(data, 'easypaisa_number', 40)
+        && isValidOptStr(data, 'bank_name', 120)
+        && isValidOptStr(data, 'bank_title', 120)
+        && isValidOptStr(data, 'bank_account', 60)
+        && isValidOptStr(data, 'bank_iban', 60)
+        && isValidOptStr(data, 'updated_at', 60)
+        && (!( 'theme_preset' in data ) || data.theme_preset in ['signature-blue', 'aqua-teal', 'royal-indigo', 'crisp-slate'])
+        && (!( 'announcement_enabled' in data ) || data.announcement_enabled is bool)
+        && (!( 'jazzcash_enabled' in data ) || data.jazzcash_enabled is bool)
+        && (!( 'easypaisa_enabled' in data ) || data.easypaisa_enabled is bool)
+        && (!( 'bank_enabled' in data ) || data.bank_enabled is bool);
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'is_active', 'sort_order'])
+        && data.keys().hasOnly(['name', 'slug', 'description', 'is_active', 'sort_order'])
+        && isValidStr(data.name, 1, 80)
+        && isValidStr(data.slug, 1, 80) && data.slug.matches('^[a-z0-9-]+$')
+        && isValidOptStr(data, 'description', 400)
+        && data.is_active is bool
+        && data.sort_order is number;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'slug', 'category_id', 'is_active', 'is_featured', 'variants'])
+        && data.keys().hasOnly([
+          'category_id', 'category_name', 'category_slug', 'name', 'slug',
+          'short_description', 'description', 'verified_features',
+          'is_featured', 'is_active', 'variants', 'images',
+          'created_at', 'updated_at'
+        ])
+        && isValidStr(data.name, 1, 160)
+        && isValidStr(data.slug, 1, 160)
+        && isValidStr(data.category_id, 1, 128)
+        && isValidOptStr(data, 'category_name', 80)
+        && isValidOptStr(data, 'category_slug', 80)
+        && isValidOptStr(data, 'short_description', 400)
+        && isValidOptStr(data, 'description', 4000)
+        && data.is_active is bool
+        && data.is_featured is bool
+        && data.variants is list && data.variants.size() <= 20
+        && (!( 'images' in data ) || (data.images is list && data.images.size() <= 12))
+        && (!( 'verified_features' in data ) || (data.verified_features is list && data.verified_features.size() <= 15 && (data.verified_features.size() == 0 || data.verified_features[0] is string)))
+        && isValidOptStr(data, 'created_at', 60)
+        && isValidOptStr(data, 'updated_at', 60);
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll(['question', 'answer', 'sort_order', 'is_active'])
+        && data.keys().hasOnly(['question', 'answer', 'sort_order', 'is_active'])
+        && isValidStr(data.question, 3, 300)
+        && isValidStr(data.answer, 3, 2000)
+        && data.sort_order is number
+        && data.is_active is bool;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['product_id', 'author_name', 'rating', 'comment', 'status', 'created_at'])
+        && data.keys().hasOnly(['product_id', 'author_name', 'city', 'rating', 'title', 'comment', 'status', 'created_at'])
+        && isValidStr(data.product_id, 1, 128)
+        && isValidStr(data.author_name, 2, 100)
+        && isValidOptStr(data, 'city', 80)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && isValidOptStr(data, 'title', 160)
+        && isValidStr(data.comment, 5, 1500)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isValidStr(data.created_at, 10, 60);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'order_number', 'user_id', 'customer_name', 'customer_phone',
+          'province', 'city', 'address_line',
+          'payment_method', 'payment_status', 'order_status',
+          'subtotal_pkr', 'shipping_pkr', 'total_pkr',
+          'items', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'order_number', 'user_id', 'customer_name', 'customer_phone', 'customer_email',
+          'province', 'city', 'address_line', 'postal_code', 'order_notes',
+          'payment_method', 'payment_status', 'payment_reference', 'order_status',
+          'subtotal_pkr', 'shipping_pkr', 'total_pkr', 'tracking_note',
+          'items', 'created_at', 'updated_at'
+        ])
+        && isValidStr(data.order_number, 6, 40) && data.order_number.matches('^[A-Z0-9-]+$')
+        && data.user_id is string && data.user_id.size() <= 128
+        && isValidStr(data.customer_name, 2, 120)
+        && isValidStr(data.customer_phone, 8, 30)
+        && isValidOptStr(data, 'customer_email', 160)
+        && isValidStr(data.province, 2, 80)
+        && isValidStr(data.city, 2, 80)
+        && isValidStr(data.address_line, 5, 400)
+        && isValidOptStr(data, 'postal_code', 20)
+        && isValidOptStr(data, 'order_notes', 500)
+        && data.payment_method in ['cod', 'jazzcash', 'easypaisa', 'bank_transfer', 'online']
+        && data.payment_status in ['pending', 'paid', 'failed', 'refunded']
+        && isValidOptStr(data, 'payment_reference', 120)
+        && data.order_status in ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled']
+        && data.subtotal_pkr is number && data.subtotal_pkr > 0
+        && data.shipping_pkr is number && data.shipping_pkr >= 0
+        && data.total_pkr is number && data.total_pkr > 0
+        && isValidOptStr(data, 'tracking_note', 300)
+        && data.items is list && data.items.size() > 0 && data.items.size() <= 50
+        && isValidStr(data.created_at, 10, 60)
+        && isValidStr(data.updated_at, 10, 60);
+    }
+
+    function isValidOrderTracking(data) {
+      return data.keys().hasAll([
+          'order_id', 'order_number', 'order_status', 'payment_method', 'payment_status',
+          'city', 'province', 'total_pkr', 'items', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'order_id', 'order_number', 'order_status', 'payment_method', 'payment_status',
+          'payment_reference', 'city', 'province', 'subtotal_pkr', 'shipping_pkr',
+          'total_pkr', 'tracking_note', 'items', 'created_at'
+        ])
+        && isValidStr(data.order_id, 1, 128)
+        && isValidStr(data.order_number, 6, 40)
+        && data.order_status in ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled']
+        && data.payment_method in ['cod', 'jazzcash', 'easypaisa', 'bank_transfer', 'online']
+        && data.payment_status in ['pending', 'paid', 'failed', 'refunded']
+        && isValidOptStr(data, 'payment_reference', 120)
+        && isValidStr(data.city, 2, 80)
+        && isValidStr(data.province, 2, 80)
+        && data.total_pkr is number && data.total_pkr > 0
+        && (!( 'subtotal_pkr' in data ) || (data.subtotal_pkr is number && data.subtotal_pkr > 0))
+        && (!( 'shipping_pkr' in data ) || (data.shipping_pkr is number && data.shipping_pkr >= 0))
+        && isValidOptStr(data, 'tracking_note', 300)
+        && data.items is list && data.items.size() > 0 && data.items.size() <= 50
+        && isValidStr(data.created_at, 10, 60);
+    }
+
+    function isValidSubscriber(data) {
+      return data.keys().hasAll(['email', 'consented_at'])
+        && data.keys().hasOnly(['email', 'consented_at'])
+        && isValidStr(data.email, 5, 160)
+        && isValidStr(data.consented_at, 10, 60);
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'created_at'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'subject', 'message', 'created_at'])
+        && isValidStr(data.name, 2, 120)
+        && isValidStr(data.email, 5, 160)
+        && isValidOptStr(data, 'phone', 40)
+        && isValidOptStr(data, 'subject', 160)
+        && isValidStr(data.message, 5, 2000)
+        && isValidStr(data.created_at, 10, 60);
+    }
+
+    function isValidAddress(data, userId) {
+      return data.keys().hasAll(['user_id', 'label', 'full_name', 'phone', 'province', 'city', 'address_line'])
+        && data.keys().hasOnly(['user_id', 'label', 'full_name', 'phone', 'province', 'city', 'address_line', 'postal_code', 'is_default'])
+        && data.user_id == userId
+        && isValidStr(data.label, 1, 60)
+        && isValidStr(data.full_name, 2, 120)
+        && isValidStr(data.phone, 8, 30)
+        && isValidStr(data.province, 2, 80)
+        && isValidStr(data.city, 2, 80)
+        && isValidStr(data.address_line, 5, 400)
+        && isValidOptStr(data, 'postal_code', 20)
+        && (!( 'is_default' in data ) || data.is_default is bool);
+    }
+
+    // ------------------------------------------------------------------------
+    // Public Storefront Collections
+    // ------------------------------------------------------------------------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && isValidSettings(incoming()) && isAdmin();
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create, update: if isValidId(categoryId) && isValidCategory(incoming()) && isAdmin();
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update: if isValidId(productId) && isValidProduct(incoming()) && isAdmin();
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId);
+      allow list: if true;
+      allow create, update: if isValidId(faqId) && isValidFaq(incoming()) && isAdmin();
+      allow delete: if isValidId(faqId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Reviews (moderated)
+    // ------------------------------------------------------------------------
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().status == 'approved' || isAdmin());
+      allow list: if existing().status == 'approved' || isAdmin();
+      allow create: if isValidId(reviewId) && isValidReview(incoming()) && incoming().status == 'pending';
+      allow update: if isValidId(reviewId) && isValidReview(incoming()) && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Orders (PII protected)
+    // ------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().order_status == 'pending'
+        && incoming().payment_status == 'pending'
+        && (incoming().user_id == '' || (isSignedIn() && incoming().user_id == request.auth.uid));
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && isAdmin()
+        && incoming().created_at == existing().created_at
+        && incoming().order_number == existing().order_number
+        && incoming().diff(existing()).affectedKeys().hasOnly(['order_status', 'payment_status', 'payment_reference', 'tracking_note', 'updated_at']);
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Capability-keyed non-PII tracking projection (get only, synced atomically with orders)
+    match /order_tracking/{trackingKey} {
+      allow get: if isValidId(trackingKey);
+      allow list: if false;
+      allow create: if isValidId(trackingKey)
+        && isValidOrderTracking(incoming())
+        && incoming().order_status == 'pending'
+        && incoming().payment_status == 'pending'
+        && existsAfter(/databases/$(database)/documents/orders/$(incoming().order_id));
+      allow update: if isValidId(trackingKey)
+        && isValidOrderTracking(incoming())
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['order_status', 'payment_status', 'payment_reference', 'tracking_note']);
+      allow delete: if isValidId(trackingKey) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Newsletter & Contact Inbox (create-only public, admin read/delete)
+    // ------------------------------------------------------------------------
+    match /newsletter_subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(subscriberId) && isValidSubscriber(incoming());
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) && isValidContactMessage(incoming());
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // User Saved Addresses & Admin Registry
+    // ------------------------------------------------------------------------
+    match /users/{userId}/addresses/{addressId} {
+      allow get: if isValidId(userId) && isValidId(addressId) && (isSignedIn() && request.auth.uid == userId);
+      allow list: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isValidId(userId) && isValidId(addressId) && isSignedIn() && request.auth.uid == userId && isValidAddress(incoming(), userId);
+      allow delete: if isValidId(userId) && isValidId(addressId) && isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isVerified() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}

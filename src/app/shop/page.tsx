@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { getCategories, getProducts } from "@/lib/db";
 import { ShopCatalogClient } from "@/components/ShopCatalogClient";
 
@@ -23,26 +25,42 @@ export default async function ShopPage({
   ]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-      <div className="mb-10 max-w-2xl">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#167BC0]">
-          BRINZAA Store
-        </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#102B50] sm:text-4xl">
-          Shop Our Products
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed text-[#64748B] sm:text-base">
-          Explore available BRINZAA washing powder pack sizes. Our catalog is
-          structured to expand smoothly into future home-care categories as new
-          products launch.
-        </p>
+    <div className="bg-white">
+      {/* Clean Shop Header */}
+      <div className="border-b border-slate-200/80 bg-[#F4F9FC]">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]"
+          >
+            <Link href="/" className="transition-colors hover:text-[#102B50]">
+              Home
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+            <span className="text-[#102B50]">Shop</span>
+          </nav>
+
+          <div className="mt-4 max-w-2xl">
+            <h1 className="text-3xl font-semibold tracking-tight text-[#102B50] sm:text-4xl">
+              Shop Our Products
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#64748B] sm:text-base">
+              Explore available BRINZAA washing powder pack sizes. Our catalog is
+              structured to expand smoothly into future home-care categories as
+              new products launch.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <ShopCatalogClient
-        initialProducts={products}
-        categories={categories}
-        initialQuery={sp.q || ""}
-      />
+      {/* Catalog Section */}
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <ShopCatalogClient
+          initialProducts={products}
+          categories={categories}
+          initialQuery={sp.q || ""}
+        />
+      </div>
     </div>
   );
 }

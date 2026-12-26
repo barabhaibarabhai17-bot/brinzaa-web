@@ -6,7 +6,12 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 
-export type PaymentMethod = "cod" | "online";
+export type PaymentMethod =
+  | "cod"
+  | "jazzcash"
+  | "easypaisa"
+  | "bank_transfer"
+  | "online";
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 export type ReviewStatus = "pending" | "approved" | "rejected";
 export type UserRole = "customer" | "admin";
@@ -149,6 +154,17 @@ export interface SiteSettings {
   shipping_fee_pkr: number;
   free_shipping_threshold_pkr: number;
   theme_preset?: "signature-blue" | "aqua-teal" | "royal-indigo" | "crisp-slate";
+  jazzcash_enabled?: boolean;
+  jazzcash_title?: string;
+  jazzcash_number?: string;
+  easypaisa_enabled?: boolean;
+  easypaisa_title?: string;
+  easypaisa_number?: string;
+  bank_enabled?: boolean;
+  bank_name?: string;
+  bank_title?: string;
+  bank_account?: string;
+  bank_iban?: string;
   updated_at: string;
 }
 

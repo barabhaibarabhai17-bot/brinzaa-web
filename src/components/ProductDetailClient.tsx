@@ -9,8 +9,10 @@ import {
   Minus,
   Plus,
   Share2,
+  ShieldCheck,
   ShoppingBag,
   Star,
+  Truck,
   Zap,
 } from "lucide-react";
 import type { Product, Review } from "@/types";
@@ -407,6 +409,32 @@ export function ProductDetailClient({
               </ul>
             </div>
           )}
+
+          {/* Delivery & Order Confidence Strip */}
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+              <Truck className="mt-0.5 h-5 w-5 shrink-0 text-[#167BC0]" />
+              <div>
+                <p className="text-xs font-bold text-[#102B50]">
+                  Cash on Delivery Across Pakistan
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  Pay when your parcel arrives. Track anytime with your order number.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#167BC0]" />
+              <div>
+                <p className="text-xs font-bold text-[#102B50]">
+                  Direct Factory Packaging
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  Freshly packed and sealed directly by BRINZAA before dispatch.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 

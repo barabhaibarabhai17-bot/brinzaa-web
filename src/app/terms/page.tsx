@@ -13,8 +13,7 @@ export default function TermsPage() {
         Terms &amp; Conditions
       </h1>
       <p className="mt-2 text-xs text-[#64748B]">
-        Template legal copy — review and finalize with official BRINZAA business
-        details before production launch.
+        Last updated: January 2026
       </p>
 
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-[#64748B]">
@@ -42,7 +41,18 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-lg font-bold text-[#102B50]">
-            3. Reviews &amp; Content
+            3. Damaged Packs &amp; Support
+          </h2>
+          <p className="mt-2">
+            If your order arrives damaged or incomplete, contact our customer
+            support team with your order number and photos of the parcel so we
+            can assist you promptly with a resolution or replacement.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-[#102B50]">
+            4. Reviews &amp; Content
           </h2>
           <p className="mt-2">
             Submitted customer reviews are moderated prior to publication to

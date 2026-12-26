@@ -159,6 +159,17 @@ export async function getSiteSettings(): Promise<SiteSettings> {
           shipping_fee_pkr: Number(data.shipping_fee_pkr),
           free_shipping_threshold_pkr: Number(data.free_shipping_threshold_pkr),
           theme_preset: data.theme_preset || "signature-blue",
+          jazzcash_enabled: Boolean(data.jazzcash_enabled),
+          jazzcash_title: data.jazzcash_title || "",
+          jazzcash_number: data.jazzcash_number || "",
+          easypaisa_enabled: Boolean(data.easypaisa_enabled),
+          easypaisa_title: data.easypaisa_title || "",
+          easypaisa_number: data.easypaisa_number || "",
+          bank_enabled: Boolean(data.bank_enabled),
+          bank_name: data.bank_name || "",
+          bank_title: data.bank_title || "",
+          bank_account: data.bank_account || "",
+          bank_iban: data.bank_iban || "",
           updated_at: data.updated_at,
         };
       }
@@ -603,7 +614,8 @@ export interface CreateOrderInput {
   address_line: string;
   postal_code?: string;
   order_notes?: string;
-  payment_method: "cod" | "online";
+  payment_method: "cod" | "jazzcash" | "easypaisa" | "bank_transfer" | "online";
+  payment_reference?: string;
   items: {
     product_id: string;
     variant_id: string;
@@ -685,7 +697,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
           order_notes: input.order_notes || "",
           payment_method: input.payment_method,
           payment_status: "pending",
-          payment_reference: "",
+          payment_reference: input.payment_reference?.trim() || "",
           order_status: "pending",
           subtotal_pkr: subtotal,
           shipping_pkr: shipping,
@@ -743,7 +755,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
     order_notes: input.order_notes || "",
     payment_method: input.payment_method,
     payment_status: "pending",
-    payment_reference: "",
+    payment_reference: input.payment_reference?.trim() || "",
     order_status: "pending",
     subtotal_pkr: subtotal,
     shipping_pkr: shipping,
@@ -1155,6 +1167,54 @@ export async function saveContactMessage(input: {
   store.contact_messages.unshift(msg);
   writeLocalStore(store);
   return msg;
+}
+
+export async function getNewsletterSubscribers(): Promise<NewsletterSubscriber[]> {
+  if (isSupabaseAdminConfigured()) {
+    const admin = createAdminSupabaseClient();
+    if (admin) {
+      const { data } = await admin
+        .from("newsletter_subscribers")
+        .select("*")
+        .order("consented_at", { ascending: false });
+      return (data || []) as NewsletterSubscriber[];
+    }
+  }
+  return [...readLocalStore().newsletter_subscribers].sort((a, b) =>
+    b.consented_at.localeCompare(a.consented_at)
+  );
+}
+
+export async function getContactMessages(): Promise<ContactMessage[]> {
+  if (isSupabaseAdminConfigured()) {
+    const admin = createAdminSupabaseClient();
+    if (admin) {
+      const { data } = await admin
+        .from("contact_messages")
+        .select("*")
+        .order("created_at", { ascending: false });
+      return (data || []) as ContactMessage[];
+    }
+  }
+  return [...readLocalStore().contact_messages].sort((a, b) =>
+    b.created_at.localeCompare(a.created_at)
+  );
+}
+
+export async function deleteContactMessage(id: string): Promise<boolean> {
+  if (isSupabaseAdminConfigured()) {
+    const admin = createAdminSupabaseClient();
+    if (admin) {
+      const { error } = await admin.from("contact_messages").delete().eq("id", id);
+      return !error;
+    }
+  }
+  const store = readLocalStore();
+  const prev = store.contact_messages.length;
+  store.contact_messages = store.contact_messages.filter((m) => m.id !== id);
+  if (store.contact_messages.length === prev) return false;
+  writeLocalStore(store);
+  return true;
 }
 
 // ============================================================================

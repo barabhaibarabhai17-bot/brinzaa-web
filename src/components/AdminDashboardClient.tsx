@@ -3,12 +3,17 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Check,
+  Database,
+  Download,
   Globe,
+  Inbox,
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   MessageSquare,
   Package,
+  Pencil,
   Plus,
   ShoppingCart,
   Trash2,
@@ -17,7 +22,9 @@ import {
 } from "lucide-react";
 import type {
   Category,
+  ContactMessage,
   FaqItem,
+  NewsletterSubscriber,
   Order,
   OrderStatus,
   PaymentStatus,
@@ -29,12 +36,54 @@ import type {
 import {
   formatDate,
   formatPkr,
+  normalizePakistanPhone,
   ORDER_STATUS_META,
+  PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_META,
 } from "@/lib/format";
 import { THEME_PRESETS, type ThemePreset } from "@/lib/themes";
+import { useFirebase } from "./FirebaseProvider";
+import {
+  checkIsDatabaseSeededFS,
+  deleteContactFS,
+  deleteFaqFS,
+  deleteProductFS,
+  deleteReviewFS,
+  getCategoriesFS,
+  getFaqsFS,
+  getProductsFS,
+  getPublicSettingsFS,
+  listAllReviewsFS,
+  listInboxFS,
+  listOrdersFS,
+  saveFaqFS,
+  saveProductFS,
+  saveSettingsFS,
+  seedDatabaseFS,
+  updateOrderFS,
+  updateReviewStatusFS,
+} from "@/lib/firestoreStore";
+import { SEED_SETTINGS } from "@/lib/seed";
 
-type Tab = "overview" | "products" | "orders" | "customers" | "website" | "reviews";
+type Tab =
+  | "overview"
+  | "products"
+  | "orders"
+  | "customers"
+  | "inbox"
+  | "website"
+  | "reviews";
+
+interface EditableVariant {
+  id?: string;
+  sku: string;
+  label: string;
+  weight_grams: string;
+  price_pkr: string;
+  compare_at_price_pkr: string;
+  stock_quantity: string;
+  is_active: boolean;
+}
 
 interface AdminStats {
   total_orders: number;
@@ -57,11 +106,21 @@ interface CustomerRow {
 }
 
 export function AdminDashboardClient() {
+  const {
+    firebaseUser,
+    authReady,
+    isFirebaseAdmin,
+    signInWithGoogle,
+    signOutFirebase,
+  } = useFirebase();
+
   const [user, setUser] = useState<UserProfile | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [cloudSeeded, setCloudSeeded] = useState<boolean | null>(null);
+  const [seedingCloud, setSeedingCloud] = useState(false);
 
   const [tab, setTab] = useState<Tab>("overview");
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -71,8 +130,12 @@ export function AdminDashboardClient() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmDeleteProductId, setConfirmDeleteProductId] = useState<string | null>(null);
+  const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
 
   // Add Product form state
   const [showAddProduct, setShowAddProduct] = useState(false);
@@ -87,6 +150,19 @@ export function AdminDashboardClient() {
   const [pPrice, setPPrice] = useState("420");
   const [pStock, setPStock] = useState("50");
 
+  // Edit Product form state
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [eName, setEName] = useState("");
+  const [eCategory, setECategory] = useState("");
+  const [eShort, setEShort] = useState("");
+  const [eDesc, setEDesc] = useState("");
+  const [eFeatures, setEFeatures] = useState("");
+  const [eImageUrl, setEImageUrl] = useState("");
+  const [eUploading, setEUploading] = useState(false);
+  const [eFeatured, setEFeatured] = useState(true);
+  const [eActive, setEActive] = useState(true);
+  const [eVariants, setEVariants] = useState<EditableVariant[]>([]);
+
   // New FAQ state
   const [newFaqQ, setNewFaqQ] = useState("");
   const [newFaqA, setNewFaqA] = useState("");
@@ -96,15 +172,118 @@ export function AdminDashboardClient() {
     setTimeout(() => setNotice(null), 3000);
   };
 
+  const recomputeOverview = useCallback(
+    (ordList: Order[], prodList: Product[], revList: Review[]) => {
+      const totalSales = ordList
+        .filter((o) => o.order_status !== "cancelled")
+        .reduce((sum, o) => sum + Number(o.total_pkr || 0), 0);
+      const totalStock = prodList.reduce(
+        (sum, p) =>
+          sum +
+          (p.variants || []).reduce(
+            (vs, v) => vs + Number(v.stock_quantity || 0),
+            0
+          ),
+        0
+      );
+      setStats({
+        total_orders: ordList.length,
+        total_sales_pkr: totalSales,
+        pending_orders: ordList.filter((o) => o.order_status === "pending").length,
+        delivered_orders: ordList.filter((o) => o.order_status === "delivered")
+          .length,
+        product_count: prodList.length,
+        total_stock_units: totalStock,
+        pending_reviews: revList.filter((r) => r.status === "pending").length,
+      });
+
+      const map = new Map<string, CustomerRow>();
+      for (const o of ordList) {
+        const key =
+          normalizePakistanPhone(o.customer_phone) || o.customer_email || o.id;
+        const ex = map.get(key);
+        if (ex) {
+          ex.order_count += 1;
+          if (o.order_status !== "cancelled") ex.total_spent_pkr += o.total_pkr;
+          if (o.created_at > ex.last_order_at) ex.last_order_at = o.created_at;
+        } else {
+          map.set(key, {
+            name: o.customer_name,
+            phone: o.customer_phone,
+            email: o.customer_email || "",
+            city: o.city,
+            order_count: 1,
+            total_spent_pkr: o.order_status === "cancelled" ? 0 : o.total_pkr,
+            last_order_at: o.created_at,
+          });
+        }
+      }
+      setCustomers(
+        Array.from(map.values()).sort((a, b) =>
+          b.last_order_at.localeCompare(a.last_order_at)
+        )
+      );
+    },
+    []
+  );
+
   const loadAll = useCallback(async () => {
-    const [ovRes, prodRes, ordRes, revRes, setRes, faqRes] = await Promise.all([
-      fetch("/api/admin/overview"),
-      fetch("/api/products?includeInactive=true"),
-      fetch("/api/orders"),
-      fetch("/api/reviews?all=true"),
-      fetch("/api/settings"),
-      fetch("/api/faqs?all=true"),
-    ]);
+    if (isFirebaseAdmin) {
+      const seeded = await checkIsDatabaseSeededFS();
+      setCloudSeeded(seeded);
+      if (seeded) {
+        const [
+          fsSettings,
+          fsCats,
+          fsProds,
+          fsOrders,
+          fsReviews,
+          fsFaqs,
+          fsInbox,
+        ] = await Promise.all([
+          getPublicSettingsFS(),
+          getCategoriesFS(),
+          getProductsFS(),
+          listOrdersFS(),
+          listAllReviewsFS(),
+          getFaqsFS(),
+          listInboxFS(),
+        ]);
+        const nextSettings = fsSettings || SEED_SETTINGS;
+        setSettings(nextSettings);
+        setCategories(fsCats);
+        if (!pCategory && fsCats[0]?.id) setPCategory(fsCats[0].id);
+        setProducts(fsProds);
+        setOrders(fsOrders);
+        setTrackingDrafts((prev) => {
+          const next = { ...prev };
+          for (const o of fsOrders) {
+            if (next[o.id] === undefined) next[o.id] = o.tracking_note || "";
+          }
+          return next;
+        });
+        setReviews(fsReviews);
+        setFaqs(fsFaqs);
+        setMessages(fsInbox.messages);
+        setSubscribers(fsInbox.subscribers);
+        recomputeOverview(fsOrders, fsProds, fsReviews);
+        return;
+      }
+      setSettings(SEED_SETTINGS);
+      recomputeOverview([], [], []);
+      return;
+    }
+
+    const [ovRes, prodRes, ordRes, revRes, setRes, faqRes, inboxRes] =
+      await Promise.all([
+        fetch("/api/admin/overview"),
+        fetch("/api/products?includeInactive=true"),
+        fetch("/api/orders"),
+        fetch("/api/reviews?all=true"),
+        fetch("/api/settings"),
+        fetch("/api/faqs?all=true"),
+        fetch("/api/admin/inbox"),
+      ]);
 
     if (ovRes.ok) {
       const d = await ovRes.json();
@@ -121,7 +300,15 @@ export function AdminDashboardClient() {
     }
     if (ordRes.ok) {
       const d = await ordRes.json();
-      setOrders(d.orders || []);
+      const loadedOrders: Order[] = d.orders || [];
+      setOrders(loadedOrders);
+      setTrackingDrafts((prev) => {
+        const next = { ...prev };
+        for (const o of loadedOrders) {
+          if (next[o.id] === undefined) next[o.id] = o.tracking_note || "";
+        }
+        return next;
+      });
     }
     if (revRes.ok) {
       const d = await revRes.json();
@@ -135,11 +322,29 @@ export function AdminDashboardClient() {
       const d = await faqRes.json();
       setFaqs(d.faqs || []);
     }
-  }, [pCategory]);
+    if (inboxRes.ok) {
+      const d = await inboxRes.json();
+      setMessages(d.messages || []);
+      setSubscribers(d.subscribers || []);
+    }
+  }, [isFirebaseAdmin, pCategory, recomputeOverview]);
 
   const checkAuth = useCallback(async () => {
     setCheckingAuth(true);
     try {
+      if (isFirebaseAdmin && firebaseUser) {
+        setUser({
+          id: firebaseUser.uid,
+          email: firebaseUser.email || "",
+          full_name: firebaseUser.displayName || "BRINZAA Administrator",
+          phone: "",
+          role: "admin",
+          created_at: new Date().toISOString(),
+        });
+        await loadAll();
+        return;
+      }
+
       const res = await fetch("/api/auth/me");
       const data = await res.json();
       if (data.user?.role === "admin") {
@@ -151,11 +356,48 @@ export function AdminDashboardClient() {
     } finally {
       setCheckingAuth(false);
     }
-  }, [loadAll]);
+  }, [firebaseUser, isFirebaseAdmin, loadAll]);
 
   useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+    if (authReady) {
+      void checkAuth();
+    }
+  }, [authReady, checkAuth]);
+
+  const handleGoogleAdminLogin = async () => {
+    setLoginError(null);
+    try {
+      const signedIn = await signInWithGoogle();
+      if (!signedIn) return;
+      if (
+        signedIn.email?.toLowerCase() !== "barabhaibarabhai17@gmail.com"
+      ) {
+        setLoginError(
+          `Signed in as ${signedIn.email}. Only the authorized store owner account has admin access.`
+        );
+      }
+    } catch (err) {
+      setLoginError(
+        err instanceof Error ? err.message : "Google sign-in failed."
+      );
+    }
+  };
+
+  const handleInitializeCloudDb = async () => {
+    setSeedingCloud(true);
+    try {
+      await seedDatabaseFS(settings || SEED_SETTINGS);
+      setCloudSeeded(true);
+      flashNotice("Cloud database initialized with starter catalog & settings.");
+      await loadAll();
+    } catch (err) {
+      flashNotice(
+        err instanceof Error ? err.message : "Could not initialize database."
+      );
+    } finally {
+      setSeedingCloud(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,11 +421,65 @@ export function AdminDashboardClient() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    if (firebaseUser) {
+      await signOutFirebase();
+    }
     setUser(null);
   };
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cat = categories.find((c) => c.id === (pCategory || categories[0]?.id));
+    if (isFirebaseAdmin) {
+      const newId = `prod-${Date.now()}`;
+      const newProd: Product = {
+        id: newId,
+        category_id: cat?.id || "cat-washing-powder",
+        category_name: cat?.name || "Washing Powder",
+        category_slug: cat?.slug || "washing-powder",
+        name: pName.trim(),
+        slug: pName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        short_description: pShort.trim(),
+        description: pDesc.trim() || pShort.trim(),
+        verified_features: ["Manufactured by BRINZAA"],
+        is_featured: true,
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        images: [
+          {
+            id: `img-${Date.now()}`,
+            product_id: newId,
+            url: pImageUrl,
+            alt_text: pName.trim(),
+            sort_order: 1,
+          },
+        ],
+        variants: [
+          {
+            id: `var-${Date.now()}`,
+            product_id: newId,
+            sku: pSku || `BRZ-${Date.now().toString().slice(-5)}`,
+            label: pLabel,
+            weight_grams: 1000,
+            price_pkr: Number(pPrice),
+            compare_at_price_pkr: null,
+            stock_quantity: Number(pStock),
+            is_active: true,
+          },
+        ],
+      };
+      await saveProductFS(newProd);
+      setShowAddProduct(false);
+      setPName("");
+      setPShort("");
+      setPDesc("");
+      setPSku("");
+      flashNotice("Product saved to cloud database.");
+      await loadAll();
+      return;
+    }
+
     const res = await fetch("/api/products", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -220,17 +516,189 @@ export function AdminDashboardClient() {
     }
   };
 
+  const startEditProduct = (product: Product) => {
+    setShowAddProduct(false);
+    setEditingProductId(product.id);
+    setEName(product.name);
+    setECategory(product.category_id);
+    setEShort(product.short_description);
+    setEDesc(product.description);
+    setEFeatures((product.verified_features || []).join("\n"));
+    setEImageUrl(product.images[0]?.url || "/images/brinzaa-packshot.jpg");
+    setEFeatured(product.is_featured);
+    setEActive(product.is_active);
+    setEVariants(
+      product.variants.map((v) => ({
+        id: v.id,
+        sku: v.sku,
+        label: v.label,
+        weight_grams: String(v.weight_grams || 0),
+        price_pkr: String(v.price_pkr),
+        compare_at_price_pkr:
+          v.compare_at_price_pkr !== null && v.compare_at_price_pkr !== undefined
+            ? String(v.compare_at_price_pkr)
+            : "",
+        stock_quantity: String(v.stock_quantity),
+        is_active: v.is_active,
+      }))
+    );
+  };
+
+  const handleSaveEditedProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProductId) return;
+    if (isFirebaseAdmin) {
+      const existing = products.find((p) => p.id === editingProductId);
+      const cat = categories.find((c) => c.id === eCategory);
+      await saveProductFS({
+        id: editingProductId,
+        category_id: eCategory,
+        category_name: cat?.name || existing?.category_name || "Washing Powder",
+        category_slug: cat?.slug || existing?.category_slug || "washing-powder",
+        name: eName.trim(),
+        slug: existing?.slug || eName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        short_description: eShort.trim(),
+        description: eDesc.trim(),
+        verified_features: eFeatures
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean),
+        is_featured: eFeatured,
+        is_active: eActive,
+        created_at: existing?.created_at || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        images: [
+          {
+            id: existing?.images[0]?.id || `img-${Date.now()}`,
+            product_id: editingProductId,
+            url: eImageUrl.trim(),
+            alt_text: eName.trim(),
+            sort_order: 1,
+          },
+        ],
+        variants: eVariants.map((v, idx) => ({
+          id: v.id || `var-${Date.now()}-${idx}`,
+          product_id: editingProductId,
+          sku: v.sku.trim(),
+          label: v.label.trim(),
+          weight_grams: Number(v.weight_grams) || 0,
+          price_pkr: Number(v.price_pkr) || 0,
+          compare_at_price_pkr: v.compare_at_price_pkr.trim()
+            ? Number(v.compare_at_price_pkr)
+            : null,
+          stock_quantity: Number(v.stock_quantity) || 0,
+          is_active: v.is_active,
+        })),
+      });
+      setEditingProductId(null);
+      flashNotice("Product changes saved to cloud!");
+      await loadAll();
+      return;
+    }
+
+    const res = await fetch(`/api/products/${editingProductId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: eName.trim(),
+        category_id: eCategory,
+        short_description: eShort.trim(),
+        description: eDesc.trim(),
+        verified_features: eFeatures
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean),
+        is_featured: eFeatured,
+        is_active: eActive,
+        image_url: eImageUrl.trim(),
+        image_alt: eName.trim(),
+        variants: eVariants.map((v) => ({
+          id: v.id,
+          sku: v.sku.trim(),
+          label: v.label.trim(),
+          weight_grams: Number(v.weight_grams) || 0,
+          price_pkr: Number(v.price_pkr) || 0,
+          compare_at_price_pkr: v.compare_at_price_pkr.trim()
+            ? Number(v.compare_at_price_pkr)
+            : null,
+          stock_quantity: Number(v.stock_quantity) || 0,
+          is_active: v.is_active,
+        })),
+      }),
+    });
+    if (res.ok) {
+      setEditingProductId(null);
+      flashNotice("Product changes saved!");
+      await loadAll();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      flashNotice(data.error || "Could not update product.");
+    }
+  };
+
   const handleDeleteProduct = async (id: string) => {
-    if (!confirm("Delete this product permanently?")) return;
-    await fetch(`/api/products/${id}`, { method: "DELETE" });
-    flashNotice("Product deleted.");
-    await loadAll();
+    setConfirmDeleteProductId(null);
+    if (isFirebaseAdmin) {
+      await deleteProductFS(id);
+      flashNotice("Product deleted from cloud.");
+      await loadAll();
+      return;
+    }
+    const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      flashNotice("Product deleted.");
+      await loadAll();
+    }
+  };
+
+  const handleDeleteMessage = async (id: string) => {
+    if (isFirebaseAdmin) {
+      await deleteContactFS(id);
+      flashNotice("Message removed.");
+      await loadAll();
+      return;
+    }
+    const res = await fetch(`/api/admin/inbox?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      flashNotice("Message removed.");
+      await loadAll();
+    }
+  };
+
+  const handleExportSubscribersCsv = () => {
+    const rows = [
+      ["Email", "Subscribed At"],
+      ...subscribers.map((s) => [s.email, s.consented_at]),
+    ];
+    const csv = rows
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "brinzaa-subscribers.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   const handleUpdateOrder = async (
     id: string,
     patch: { order_status?: OrderStatus; payment_status?: PaymentStatus; tracking_note?: string }
   ) => {
+    if (isFirebaseAdmin) {
+      const target = orders.find((o) => o.id === id);
+      if (target) {
+        await updateOrderFS(target, patch);
+        flashNotice("Order updated in cloud.");
+        await loadAll();
+      }
+      return;
+    }
     const res = await fetch(`/api/orders/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -246,6 +714,12 @@ export function AdminDashboardClient() {
     id: string,
     status: "approved" | "rejected"
   ) => {
+    if (isFirebaseAdmin) {
+      await updateReviewStatusFS(id, status);
+      flashNotice(`Review ${status}.`);
+      await loadAll();
+      return;
+    }
     await fetch(`/api/reviews/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -256,6 +730,12 @@ export function AdminDashboardClient() {
   };
 
   const handleDeleteReview = async (id: string) => {
+    if (isFirebaseAdmin) {
+      await deleteReviewFS(id);
+      flashNotice("Review deleted.");
+      await loadAll();
+      return;
+    }
     await fetch(`/api/reviews/${id}`, { method: "DELETE" });
     flashNotice("Review deleted.");
     await loadAll();
@@ -264,6 +744,16 @@ export function AdminDashboardClient() {
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settings) return;
+    if (isFirebaseAdmin) {
+      await saveSettingsFS(settings);
+      document.documentElement.setAttribute(
+        "data-theme",
+        settings.theme_preset || "signature-blue"
+      );
+      flashNotice("Website settings, theme & payment accounts saved to cloud!");
+      await loadAll();
+      return;
+    }
     const res = await fetch("/api/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -281,6 +771,20 @@ export function AdminDashboardClient() {
 
   const handleAddFaq = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFirebaseAdmin) {
+      await saveFaqFS({
+        id: `faq-${Date.now()}`,
+        question: newFaqQ.trim(),
+        answer: newFaqA.trim(),
+        sort_order: faqs.length + 1,
+        is_active: true,
+      });
+      setNewFaqQ("");
+      setNewFaqA("");
+      flashNotice("FAQ saved to cloud.");
+      await loadAll();
+      return;
+    }
     const res = await fetch("/api/faqs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -300,6 +804,12 @@ export function AdminDashboardClient() {
   };
 
   const handleDeleteFaq = async (id: string) => {
+    if (isFirebaseAdmin) {
+      await deleteFaqFS(id);
+      flashNotice("FAQ removed.");
+      await loadAll();
+      return;
+    }
     await fetch(`/api/faqs?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     flashNotice("FAQ removed.");
     await loadAll();
@@ -316,22 +826,52 @@ export function AdminDashboardClient() {
   if (!user) {
     return (
       <div className="mx-auto max-w-md px-4 py-20">
-        <div className="rounded-[2rem] border border-slate-100 bg-white p-8 shadow-sm">
+        <div className="rounded-[2rem] border border-slate-200/70 bg-white p-8">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#102B50] text-white">
             <Lock className="h-5 w-5" />
           </div>
-          <h1 className="mt-4 text-center text-2xl font-extrabold text-[#102B50]">
+          <h1 className="mt-4 text-center font-display text-2xl font-semibold text-[#102B50]">
             Admin Sign In
           </h1>
           <p className="mt-1.5 text-center text-xs text-[#64748B]">
-            Role-protected portal. Configure{" "}
-            <code className="rounded bg-[#F4F9FC] px-1">ADMIN_EMAIL</code> &amp;{" "}
-            <code className="rounded bg-[#F4F9FC] px-1">ADMIN_PASSWORD</code> in
-            your environment (or use Supabase Auth with{" "}
-            <code className="rounded bg-[#F4F9FC] px-1">role = &apos;admin&apos;</code>).
+            Sign in with your authorized Google account or administrator
+            credentials to manage products, orders, payments, and storefront
+            settings.
           </p>
 
-          <form onSubmit={handleLogin} className="mt-6 space-y-3.5">
+          <button
+            type="button"
+            onClick={handleGoogleAdminLogin}
+            className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-[#102B50] transition hover:border-[#167BC0] hover:bg-[#F4F9FC]"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96Z"
+              />
+            </svg>
+            Sign In with Google
+          </button>
+
+          <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-slate-400">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span>or</span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-3.5">
             <input
               type="email"
               required
@@ -355,9 +895,9 @@ export function AdminDashboardClient() {
             )}
             <button
               type="submit"
-              className="w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#167BC0]"
+              className="w-full rounded-full bg-[#102B50] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#167BC0]"
             >
-              Sign In to Admin Portal
+              Sign In with Password
             </button>
           </form>
         </div>
@@ -370,6 +910,7 @@ export function AdminDashboardClient() {
     { id: "products", label: "Products", icon: Package },
     { id: "orders", label: "Orders", icon: ShoppingCart },
     { id: "customers", label: "Customers", icon: Users },
+    { id: "inbox", label: "Inbox", icon: Inbox },
     { id: "website", label: "Website & FAQs", icon: Globe },
     { id: "reviews", label: "Reviews", icon: MessageSquare },
   ];
@@ -402,6 +943,31 @@ export function AdminDashboardClient() {
         </div>
       )}
 
+      {isFirebaseAdmin && cloudSeeded === false && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#167BC0]/30 bg-[#F4F9FC] p-5">
+          <div className="flex items-start gap-3">
+            <Database className="mt-0.5 h-5 w-5 shrink-0 text-[#167BC0]" />
+            <div>
+              <p className="text-sm font-bold text-[#102B50]">
+                Cloud Database Ready to Initialize
+              </p>
+              <p className="text-xs text-[#64748B]">
+                Populate your persistent database with the starter BRINZAA
+                Washing Powder product, categories, FAQs, and store settings.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={seedingCloud}
+            onClick={handleInitializeCloudDb}
+            className="rounded-full bg-[#102B50] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#167BC0] disabled:opacity-60"
+          >
+            {seedingCloud ? "Initializing..." : "Initialize Cloud Database"}
+          </button>
+        </div>
+      )}
+
       {/* Navigation Tabs */}
       <div className="mt-6 flex gap-2 overflow-x-auto pb-2">
         {TABS.map((t) => {
@@ -423,6 +989,11 @@ export function AdminDashboardClient() {
               {t.id === "reviews" && (stats?.pending_reviews ?? 0) > 0 && (
                 <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] text-[#102B50]">
                   {stats?.pending_reviews}
+                </span>
+              )}
+              {t.id === "inbox" && messages.length > 0 && (
+                <span className="rounded-full bg-[#167BC0] px-1.5 py-0.5 text-[10px] text-white">
+                  {messages.length}
                 </span>
               )}
             </button>
@@ -599,6 +1170,294 @@ export function AdminDashboardClient() {
               </form>
             )}
 
+            {editingProductId && (
+              <form
+                onSubmit={handleSaveEditedProduct}
+                className="space-y-4 rounded-3xl border-2 border-[#167BC0]/30 bg-[#F4F9FC] p-6"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-[#102B50]">
+                    Edit Product &amp; Pack Sizes
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProductId(null)}
+                    className="rounded-full p-1.5 text-slate-500 hover:bg-white"
+                    aria-label="Close editor"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#64748B]">
+                      Product Name *
+                    </label>
+                    <input
+                      required
+                      value={eName}
+                      onChange={(e) => setEName(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#64748B]">
+                      Category
+                    </label>
+                    <select
+                      value={eCategory}
+                      onChange={(e) => setECategory(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} {c.is_active ? "" : "(Hidden)"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      value={eImageUrl}
+                      onChange={(e) => setEImageUrl(e.target.value)}
+                      placeholder="Product Image URL"
+                      className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                    />
+                    <label className="cursor-pointer rounded-xl border border-[#167BC0] bg-white px-4 py-2.5 text-center text-xs font-bold text-[#167BC0] transition hover:bg-[#167BC0] hover:text-white">
+                      {eUploading ? "Uploading..." : "Upload New Image"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        className="hidden"
+                        disabled={eUploading}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setEUploading(true);
+                          try {
+                            const fd = new FormData();
+                            fd.append("file", file);
+                            const res = await fetch("/api/admin/upload", {
+                              method: "POST",
+                              body: fd,
+                            });
+                            const data = await res.json();
+                            if (res.ok && data.url) {
+                              setEImageUrl(data.url);
+                              flashNotice("Image uploaded.");
+                            } else {
+                              flashNotice(data.error || "Upload failed.");
+                            }
+                          } finally {
+                            setEUploading(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-bold text-[#64748B]">
+                      Short Description *
+                    </label>
+                    <input
+                      required
+                      value={eShort}
+                      onChange={(e) => setEShort(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-bold text-[#64748B]">
+                      Full Description
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={eDesc}
+                      onChange={(e) => setEDesc(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-bold text-[#64748B]">
+                      Product Highlights (one per line)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={eFeatures}
+                      onChange={(e) => setEFeatures(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 flex flex-wrap gap-5 text-xs font-bold text-[#172B49]">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={eActive}
+                        onChange={(e) => setEActive(e.target.checked)}
+                      />
+                      Visible in Store
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={eFeatured}
+                        onChange={(e) => setEFeatured(e.target.checked)}
+                      />
+                      Featured on Homepage
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-3 border-t border-slate-200 pt-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#102B50]">
+                      Pack Sizes &amp; Pricing ({eVariants.length})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEVariants((prev) => [
+                          ...prev,
+                          {
+                            sku: `BRZ-${Date.now().toString().slice(-4)}`,
+                            label: "New Pack Size",
+                            weight_grams: "1000",
+                            price_pkr: "0",
+                            compare_at_price_pkr: "",
+                            stock_quantity: "0",
+                            is_active: true,
+                          },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#167BC0] shadow-sm hover:bg-[#167BC0] hover:text-white"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add Pack Size
+                    </button>
+                  </div>
+
+                  {eVariants.map((variant, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-2 gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 sm:grid-cols-6"
+                    >
+                      <input
+                        required
+                        value={variant.label}
+                        onChange={(e) =>
+                          setEVariants((prev) =>
+                            prev.map((v, i) =>
+                              i === idx ? { ...v, label: e.target.value } : v
+                            )
+                          )
+                        }
+                        placeholder="Label (e.g. 1 kg Pack)"
+                        className="col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none sm:col-span-2"
+                      />
+                      <input
+                        required
+                        value={variant.sku}
+                        onChange={(e) =>
+                          setEVariants((prev) =>
+                            prev.map((v, i) =>
+                              i === idx ? { ...v, sku: e.target.value } : v
+                            )
+                          )
+                        }
+                        placeholder="SKU"
+                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                      />
+                      <input
+                        required
+                        type="number"
+                        min={1}
+                        value={variant.price_pkr}
+                        onChange={(e) =>
+                          setEVariants((prev) =>
+                            prev.map((v, i) =>
+                              i === idx ? { ...v, price_pkr: e.target.value } : v
+                            )
+                          )
+                        }
+                        placeholder="Price PKR"
+                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                      />
+                      <input
+                        required
+                        type="number"
+                        min={0}
+                        value={variant.stock_quantity}
+                        onChange={(e) =>
+                          setEVariants((prev) =>
+                            prev.map((v, i) =>
+                              i === idx
+                                ? { ...v, stock_quantity: e.target.value }
+                                : v
+                            )
+                          )
+                        }
+                        placeholder="Stock"
+                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                      />
+                      <div className="flex items-center justify-end gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          value={variant.compare_at_price_pkr}
+                          onChange={(e) =>
+                            setEVariants((prev) =>
+                              prev.map((v, i) =>
+                                i === idx
+                                  ? {
+                                      ...v,
+                                      compare_at_price_pkr: e.target.value,
+                                    }
+                                  : v
+                              )
+                            )
+                          }
+                          placeholder="Was PKR"
+                          title="Compare-at / original price (optional)"
+                          className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs outline-none"
+                        />
+                        {eVariants.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEVariants((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            aria-label="Remove pack size"
+                            className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="rounded-full bg-[#102B50] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#167BC0]"
+                  >
+                    Save Changes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProductId(null)}
+                    className="rounded-full border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-[#172B49]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="overflow-x-auto rounded-3xl border border-slate-100 bg-white shadow-sm">
               <table className="w-full text-left text-sm">
                 <thead className="bg-[#F4F9FC] text-xs font-bold uppercase tracking-wider text-[#64748B]">
@@ -612,8 +1471,22 @@ export function AdminDashboardClient() {
                 <tbody className="divide-y divide-slate-100">
                   {products.map((p) => (
                     <tr key={p.id}>
-                      <td className="px-5 py-4 font-bold text-[#102B50]">
-                        {p.name}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={p.images[0]?.url || "/images/brinzaa-packshot.jpg"}
+                            alt={p.name}
+                            className="h-10 w-10 rounded-xl object-cover bg-[#F4F9FC]"
+                          />
+                          <div>
+                            <p className="font-bold text-[#102B50]">{p.name}</p>
+                            {!p.is_active && (
+                              <span className="text-[10px] font-bold uppercase text-amber-700">
+                                Hidden from Store
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-5 py-4 text-[#64748B]">
                         {p.category_name}
@@ -626,14 +1499,43 @@ export function AdminDashboardClient() {
                         ))}
                       </td>
                       <td className="px-5 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p.id)}
-                          className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          aria-label="Delete product"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startEditProduct(p)}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#F4F9FC] px-3 py-1.5 text-xs font-bold text-[#102B50] hover:bg-[#167BC0] hover:text-white"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                          {confirmDeleteProductId === p.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteProduct(p.id)}
+                                className="rounded-full bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteProductId(null)}
+                                className="rounded-full border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-[#64748B]"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteProductId(p.id)}
+                              className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              aria-label="Delete product"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -662,10 +1564,19 @@ export function AdminDashboardClient() {
                         {order.order_number}
                       </p>
                       <p className="text-xs text-[#64748B]">
-                        {formatDate(order.created_at)} •{" "}
-                        {order.payment_method.toUpperCase()} •{" "}
-                        {formatPkr(order.total_pkr)}
+                        {formatDate(order.created_at)} ·{" "}
+                        {PAYMENT_METHOD_LABELS[order.payment_method] ||
+                          order.payment_method.toUpperCase()}{" "}
+                        ·{" "}
+                        <span className="font-semibold tabular-nums text-[#102B50]">
+                          {formatPkr(order.total_pkr)}
+                        </span>
                       </p>
+                      {order.payment_reference && (
+                        <p className="mt-1 text-xs font-semibold tabular-nums text-[#167BC0]">
+                          Payment Ref / TID: {order.payment_reference}
+                        </p>
+                      )}
                       <p className="mt-2 text-sm text-[#172B49]">
                         <strong>{order.customer_name}</strong> ({order.customer_phone}) —{" "}
                         {order.address_line}, {order.city}, {order.province}
@@ -711,6 +1622,68 @@ export function AdminDashboardClient() {
                       </select>
                     </div>
                   </div>
+
+                  {/* Ordered items */}
+                  {order.items?.length > 0 && (
+                    <div className="mt-4 rounded-2xl bg-[#F4F9FC] p-4 text-xs">
+                      <ul className="divide-y divide-slate-200/70">
+                        {order.items.map((item) => (
+                          <li
+                            key={item.id}
+                            className="flex items-center justify-between py-1.5"
+                          >
+                            <span className="font-semibold text-[#102B50]">
+                              {item.product_name} ({item.variant_label}) ×{" "}
+                              {item.quantity}
+                            </span>
+                            <span className="font-bold text-[#172B49]">
+                              {formatPkr(item.line_total_pkr)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 text-[11px] text-[#64748B]">
+                        <span>
+                          Subtotal: {formatPkr(order.subtotal_pkr)} • Shipping:{" "}
+                          {order.shipping_pkr === 0
+                            ? "Free"
+                            : formatPkr(order.shipping_pkr)}
+                        </span>
+                        {order.order_notes && (
+                          <span className="italic text-[#172B49]">
+                            Note: &ldquo;{order.order_notes}&rdquo;
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Courier / Tracking update */}
+                  <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      value={trackingDrafts[order.id] ?? order.tracking_note ?? ""}
+                      onChange={(e) =>
+                        setTrackingDrafts((prev) => ({
+                          ...prev,
+                          [order.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Courier / tracking update shown to customer on Track Order page..."
+                      className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs outline-none focus:border-[#167BC0]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateOrder(order.id, {
+                          tracking_note:
+                            trackingDrafts[order.id] ?? order.tracking_note ?? "",
+                        })
+                      }
+                      className="rounded-full bg-[#102B50] px-4 py-2 text-xs font-bold text-white hover:bg-[#167BC0]"
+                    >
+                      Save Update
+                    </button>
+                  </div>
                 </div>
               ))
             )}
@@ -752,6 +1725,103 @@ export function AdminDashboardClient() {
                 )}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* INBOX & NEWSLETTER SUBSCRIBERS */}
+        {tab === "inbox" && (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-7">
+              <h2 className="text-lg font-bold text-[#102B50]">
+                Contact Inquiries ({messages.length})
+              </h2>
+              {messages.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-slate-200 bg-[#F4F9FC]/60 p-10 text-center text-sm text-[#64748B]">
+                  No contact messages received yet.
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-bold text-[#102B50]">{msg.name}</p>
+                        <p className="text-xs text-[#64748B]">
+                          <a
+                            href={`mailto:${msg.email}`}
+                            className="hover:text-[#167BC0] hover:underline"
+                          >
+                            {msg.email}
+                          </a>
+                          {msg.phone ? ` • ${msg.phone}` : ""} •{" "}
+                          {formatDate(msg.created_at)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMessage(msg.id)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        aria-label="Delete message"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {msg.subject && (
+                      <p className="mt-2.5 text-xs font-bold uppercase tracking-wide text-[#167BC0]">
+                        {msg.subject}
+                      </p>
+                    )}
+                    <p className="mt-1.5 whitespace-pre-line text-sm text-[#172B49]">
+                      {msg.message}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="space-y-4 lg:col-span-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-[#102B50]">
+                  Newsletter ({subscribers.length})
+                </h2>
+                {subscribers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportSubscribersCsv}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F9FC] px-3.5 py-1.5 text-xs font-bold text-[#102B50] hover:bg-[#167BC0] hover:text-white"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export CSV
+                  </button>
+                )}
+              </div>
+              <div className="rounded-3xl border border-slate-100 bg-[#F4F9FC] p-5">
+                {subscribers.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-[#64748B]">
+                    No newsletter subscribers yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-200/70 text-sm">
+                    {subscribers.map((sub) => (
+                      <li
+                        key={sub.id}
+                        className="flex items-center justify-between gap-2 py-2.5"
+                      >
+                        <span className="inline-flex min-w-0 items-center gap-2 font-medium text-[#102B50]">
+                          <Mail className="h-3.5 w-3.5 shrink-0 text-[#167BC0]" />
+                          <span className="truncate">{sub.email}</span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-[#64748B]">
+                          {formatDate(sub.consented_at)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
           </div>
         )}
 
@@ -965,11 +2035,161 @@ export function AdminDashboardClient() {
                   />
                 </div>
               </div>
+              {/* Pakistan Payment Methods */}
+              <div className="space-y-4 border-t border-slate-200 pt-5">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#102B50]">
+                    Payment Methods (Checkout)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#64748B]">
+                    Cash on Delivery is always active. Enable JazzCash,
+                    EasyPaisa, or Bank Transfer and enter your real account
+                    details below so customers can pay and submit their TID.
+                  </p>
+                </div>
+
+                {/* JazzCash */}
+                <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-white p-4">
+                  <label className="flex items-center gap-2 text-xs font-bold text-[#102B50]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.jazzcash_enabled)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          jazzcash_enabled: e.target.checked,
+                        })
+                      }
+                    />
+                    Enable JazzCash Transfer
+                  </label>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      value={settings.jazzcash_title || ""}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          jazzcash_title: e.target.value,
+                        })
+                      }
+                      placeholder="Account Title"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                    <input
+                      value={settings.jazzcash_number || ""}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          jazzcash_number: e.target.value,
+                        })
+                      }
+                      placeholder="JazzCash Mobile Number"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* EasyPaisa */}
+                <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-white p-4">
+                  <label className="flex items-center gap-2 text-xs font-bold text-[#102B50]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.easypaisa_enabled)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          easypaisa_enabled: e.target.checked,
+                        })
+                      }
+                    />
+                    Enable EasyPaisa Transfer
+                  </label>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      value={settings.easypaisa_title || ""}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          easypaisa_title: e.target.value,
+                        })
+                      }
+                      placeholder="Account Title"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                    <input
+                      value={settings.easypaisa_number || ""}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          easypaisa_number: e.target.value,
+                        })
+                      }
+                      placeholder="EasyPaisa Mobile Number"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Bank Transfer */}
+                <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-white p-4">
+                  <label className="flex items-center gap-2 text-xs font-bold text-[#102B50]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.bank_enabled)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          bank_enabled: e.target.checked,
+                        })
+                      }
+                    />
+                    Enable Direct Bank Transfer (Raast / IBFT)
+                  </label>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      value={settings.bank_name || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, bank_name: e.target.value })
+                      }
+                      placeholder="Bank Name (e.g. Meezan Bank)"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                    <input
+                      value={settings.bank_title || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, bank_title: e.target.value })
+                      }
+                      placeholder="Account Title"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                    <input
+                      value={settings.bank_account || ""}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          bank_account: e.target.value,
+                        })
+                      }
+                      placeholder="Account Number"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                    <input
+                      value={settings.bank_iban || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, bank_iban: e.target.value })
+                      }
+                      placeholder="IBAN (optional)"
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="submit"
-                className="rounded-full bg-[#102B50] px-6 py-3 text-xs font-bold text-white hover:bg-[#167BC0]"
+                className="rounded-full bg-[#102B50] px-6 py-3 text-xs font-semibold text-white hover:bg-[#167BC0]"
               >
-                Save Website Settings
+                Save Website &amp; Payment Settings
               </button>
             </form>
 

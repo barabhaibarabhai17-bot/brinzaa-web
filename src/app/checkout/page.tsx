@@ -5,7 +5,8 @@ import { CheckoutClient } from "@/components/CheckoutClient";
 
 export const metadata: Metadata = {
   title: "Checkout",
-  description: "Complete your BRINZAA order securely with Cash on Delivery.",
+  description:
+    "Complete your BRINZAA order securely with Cash on Delivery, JazzCash, EasyPaisa, or Bank Transfer.",
 };
 
 export const dynamic = "force-dynamic";
@@ -17,17 +18,16 @@ export default async function CheckoutPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
       <div className="mb-8">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#167BC0]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#167BC0]">
           Secure Checkout
         </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#102B50] sm:text-4xl">
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#102B50] sm:text-4xl">
           Complete Your Order
         </h1>
       </div>
 
       <CheckoutClient
-        shippingFeePkr={settings.shipping_fee_pkr}
-        freeShippingThresholdPkr={settings.free_shipping_threshold_pkr}
+        initialSettings={settings}
         onlineGatewayConfigured={gateway.configured}
         onlineGatewayMessage={gateway.message}
       />

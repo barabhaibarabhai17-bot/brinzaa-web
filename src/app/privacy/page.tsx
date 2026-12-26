@@ -13,8 +13,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p className="mt-2 text-xs text-[#64748B]">
-        Template legal copy — review and finalize with official BRINZAA business
-        details before production launch.
+        Last updated: January 2026
       </p>
 
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-[#64748B]">
@@ -36,7 +35,8 @@ export default function PrivacyPage() {
           </h2>
           <p className="mt-2">
             BRINZAA never stores raw payment card numbers or sensitive banking
-            PINs on our servers. Online payments (when activated) are processed
+            PINs on our servers. Cash on Delivery orders require payment only
+            upon arrival, and online payments (when enabled) are handled
             directly through a licensed Pakistani payment gateway.
           </p>
         </section>
@@ -46,9 +46,10 @@ export default function PrivacyPage() {
             3. How We Use Your Data
           </h2>
           <p className="mt-2">
-            We use your contact and delivery information to process orders,
-            provide order status updates, respond to inquiries, and send
-            newsletter updates only if you explicitly opt in.
+            We use your contact and delivery information solely to process
+            orders, share order status updates, respond to inquiries, and send
+            newsletter updates if you explicitly opt in. We do not sell customer
+            information to third parties.
           </p>
         </section>
 
@@ -57,8 +58,8 @@ export default function PrivacyPage() {
             4. Contact &amp; Data Requests
           </h2>
           <p className="mt-2">
-            To request correction or deletion of your personal information,
-            contact our support team through the Contact page.
+            To request an update or removal of your personal information, reach
+            out to our support team through the Contact page.
           </p>
         </section>
       </div>

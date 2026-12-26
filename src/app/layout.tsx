@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { FirebaseProvider } from "@/components/FirebaseProvider";
 import { CartProvider } from "@/components/CartContext";
 import { WishlistProvider } from "@/components/WishlistContext";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -14,6 +15,13 @@ const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
   variable: "--font-plus-jakarta",
+  display: "swap",
+});
+
+const playfairDisplay = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-playfair",
   display: "swap",
 });
 
@@ -124,9 +132,9 @@ export default async function RootLayout({
     <html
       lang="en"
       data-theme={activeTheme}
-      className={plusJakarta.variable}
+      className={`${plusJakarta.variable} ${playfairDisplay.variable}`}
     >
-      <body className="flex min-h-screen flex-col bg-white text-[#172B49]">
+      <body className="flex min-h-screen flex-col bg-white text-[#14263E]">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
@@ -135,22 +143,24 @@ export default async function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
         />
-        <WishlistProvider>
-          <CartProvider>
-            <SiteHeader
-              announcementText={settings.announcement_text}
-              announcementEnabled={settings.announcement_enabled}
-            />
-            <CartDrawer
-              shippingFeePkr={settings.shipping_fee_pkr}
-              freeShippingThresholdPkr={settings.free_shipping_threshold_pkr}
-            />
-            <main className="flex-1">{children}</main>
-            <SiteFooter settings={settings} />
-            <FloatingActions whatsappNumber={settings.whatsapp_number || ""} />
-            <MobileBottomNav />
-          </CartProvider>
-        </WishlistProvider>
+        <FirebaseProvider>
+          <WishlistProvider>
+            <CartProvider>
+              <SiteHeader
+                announcementText={settings.announcement_text}
+                announcementEnabled={settings.announcement_enabled}
+              />
+              <CartDrawer
+                shippingFeePkr={settings.shipping_fee_pkr}
+                freeShippingThresholdPkr={settings.free_shipping_threshold_pkr}
+              />
+              <main className="flex-1">{children}</main>
+              <SiteFooter settings={settings} />
+              <FloatingActions whatsappNumber={settings.whatsapp_number || ""} />
+              <MobileBottomNav />
+            </CartProvider>
+          </WishlistProvider>
+        </FirebaseProvider>
       </body>
     </html>
   );

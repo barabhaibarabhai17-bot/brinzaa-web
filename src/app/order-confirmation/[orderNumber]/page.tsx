@@ -2,7 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Package, ArrowRight } from "lucide-react";
 import { getOrderByNumber } from "@/lib/db";
-import { formatDate, formatPkr, ORDER_STATUS_META } from "@/lib/format";
+import {
+  formatDate,
+  formatPkr,
+  ORDER_STATUS_META,
+  PAYMENT_METHOD_LABELS,
+} from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -23,25 +28,25 @@ export default async function OrderConfirmationPage({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
-      <div className="rounded-[2rem] border border-slate-100 bg-white p-8 shadow-sm sm:p-10">
+      <div className="rounded-[2rem] border border-slate-200/70 bg-white p-8 sm:p-10">
         <div className="text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
             <CheckCircle2 className="h-9 w-9" />
           </div>
-          <p className="mt-5 text-xs font-bold uppercase tracking-[0.2em] text-[#167BC0]">
+          <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.22em] text-[#167BC0]">
             Order Received
           </p>
-          <h1 className="mt-2 text-3xl font-extrabold text-[#102B50]">
-            Thank You for Your Order!
+          <h1 className="mt-2 font-display text-3xl font-semibold text-[#102B50]">
+            Thank You for Your Order
           </h1>
           <p className="mt-2 text-sm text-[#64748B]">
             Your order number is{" "}
-            <span className="font-bold text-[#102B50]">
+            <span className="font-bold tabular-nums text-[#102B50]">
               {order.order_number}
             </span>
             . Save it to track your order status anytime.
           </p>
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold uppercase tracking-wide border-slate-200 bg-[#F4F9FC] text-[#102B50]">
+          <div className="mt-4 inline-flex items-center gap-2 border-y border-slate-200 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#102B50]">
             <Package className="h-3.5 w-3.5 text-[#167BC0]" />
             Status: {statusMeta.label}
           </div>
@@ -49,7 +54,7 @@ export default async function OrderConfirmationPage({
 
         <div className="mt-8 grid grid-cols-1 gap-4 rounded-2xl bg-[#F4F9FC] p-5 text-sm sm:grid-cols-2">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
               Order Date
             </p>
             <p className="mt-1 font-semibold text-[#102B50]">
@@ -57,14 +62,17 @@ export default async function OrderConfirmationPage({
             </p>
           </div>
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
               Payment Method
             </p>
             <p className="mt-1 font-semibold text-[#102B50]">
-              {order.payment_method === "cod"
-                ? "Cash on Delivery (COD)"
-                : "Online Payment"}
+              {PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method}
             </p>
+            {order.payment_reference && (
+              <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
+                Ref / TID: {order.payment_reference}
+              </p>
+            )}
           </div>
           <div className="sm:col-span-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">

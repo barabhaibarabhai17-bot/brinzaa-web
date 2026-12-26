@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Mail } from "lucide-react";
 
+import { subscribeNewsletterFS } from "@/lib/firestoreStore";
+
 export function NewsletterSection() {
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
@@ -34,6 +36,11 @@ export function NewsletterSection() {
       if (!res.ok) {
         setFeedback({ type: "error", text: data.error || "Failed to subscribe." });
       } else {
+        try {
+          await subscribeNewsletterFS(email);
+        } catch (cloudErr) {
+          console.error("Cloud newsletter backup error:", cloudErr);
+        }
         setFeedback({ type: "success", text: data.message });
         setEmail("");
         setConsent(false);

@@ -52,7 +52,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return (
     <>
-      <article className="group flex h-full flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-[0_8px_30px_rgba(16,43,80,0.04)] transition duration-300 hover:-translate-y-1 hover:border-[#28A9E8]/30 hover:shadow-[0_16px_40px_rgba(22,123,192,0.1)]">
+      <article className="group flex h-full flex-col overflow-hidden rounded-3xl border border-slate-200/70 bg-white transition duration-300 hover:border-[#167BC0]/40">
         {/* Image Frame */}
         <div className="relative aspect-square overflow-hidden bg-[#F4F9FC]">
           <Link href={`/products/${product.slug}`} className="block h-full w-full">
@@ -63,16 +63,12 @@ export function ProductCard({ product }: ProductCardProps) {
             />
           </Link>
 
-          {/* Availability Pill */}
-          <span
-            className={`absolute left-4 top-4 rounded-full px-3 py-1 text-[11px] font-bold tracking-wide ${
-              inStock
-                ? "bg-white/95 text-[#102B50] shadow-sm"
-                : "bg-rose-50 text-rose-700"
-            }`}
-          >
-            {inStock ? "In Stock" : "Out of Stock"}
-          </span>
+          {/* Subtle Availability Marker */}
+          {!inStock && (
+            <span className="absolute left-4 top-4 rounded-sm bg-white/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-rose-700">
+              Sold Out
+            </span>
+          )}
 
           {/* Wishlist + Quick View Buttons */}
           <div className="absolute right-3.5 top-3.5 flex flex-col gap-2">
@@ -152,13 +148,13 @@ export function ProductCard({ product }: ProductCardProps) {
           {/* Price & CTA */}
           <div className="mt-auto pt-5">
             <div className="mb-3.5 flex items-baseline gap-2">
-              <span className="text-xl font-extrabold text-[#102B50]">
+              <span className="text-xl font-bold tabular-nums text-[#102B50]">
                 {selectedVariant ? formatPkr(selectedVariant.price_pkr) : "—"}
               </span>
               {selectedVariant?.compare_at_price_pkr &&
                 selectedVariant.compare_at_price_pkr >
                   selectedVariant.price_pkr && (
-                  <span className="text-sm text-[#64748B] line-through">
+                  <span className="text-sm tabular-nums text-[#64748B] line-through">
                     {formatPkr(selectedVariant.compare_at_price_pkr)}
                   </span>
                 )}

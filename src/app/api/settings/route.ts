@@ -21,6 +21,17 @@ const settingsSchema = z.object({
   theme_preset: z
     .enum(["signature-blue", "aqua-teal", "royal-indigo", "crisp-slate"])
     .optional(),
+  jazzcash_enabled: z.boolean().optional(),
+  jazzcash_title: z.string().max(120).optional(),
+  jazzcash_number: z.string().max(40).optional(),
+  easypaisa_enabled: z.boolean().optional(),
+  easypaisa_title: z.string().max(120).optional(),
+  easypaisa_number: z.string().max(40).optional(),
+  bank_enabled: z.boolean().optional(),
+  bank_name: z.string().max(120).optional(),
+  bank_title: z.string().max(120).optional(),
+  bank_account: z.string().max(60).optional(),
+  bank_iban: z.string().max(60).optional(),
 });
 
 export async function GET() {

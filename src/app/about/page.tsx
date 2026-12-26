@@ -70,7 +70,7 @@ export default async function AboutPage() {
               {
                 icon: ShieldCheck,
                 title: "Honest Brand Standards",
-                text: "We communicate only verified product facts and avoid fabricated claims, ratings, or unverified certifications.",
+                text: "Clear PKR pricing, straightforward product information, and genuine customer feedback on every order.",
               },
               {
                 icon: PackageCheck,

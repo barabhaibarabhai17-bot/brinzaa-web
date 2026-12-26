@@ -1,0 +1,285 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global storefront copy, theme, shipping fees, contact details, and payment instructions.",
+      "type": "object",
+      "properties": {
+        "announcement_text": { "type": "string", "maxLength": 300 },
+        "announcement_enabled": { "type": "boolean" },
+        "hero_headline": { "type": "string", "maxLength": 160 },
+        "hero_subtext": { "type": "string", "maxLength": 400 },
+        "about_headline": { "type": "string", "maxLength": 160 },
+        "about_body": { "type": "string", "maxLength": 3000 },
+        "contact_email": { "type": "string", "maxLength": 160 },
+        "contact_phone": { "type": "string", "maxLength": 60 },
+        "contact_address": { "type": "string", "maxLength": 400 },
+        "instagram_url": { "type": "string", "maxLength": 300 },
+        "facebook_url": { "type": "string", "maxLength": 300 },
+        "whatsapp_number": { "type": "string", "maxLength": 40 },
+        "shipping_fee_pkr": { "type": "number" },
+        "free_shipping_threshold_pkr": { "type": "number" },
+        "theme_preset": {
+          "type": "string",
+          "enum": ["signature-blue", "aqua-teal", "royal-indigo", "crisp-slate"]
+        },
+        "jazzcash_enabled": { "type": "boolean" },
+        "jazzcash_title": { "type": "string", "maxLength": 120 },
+        "jazzcash_number": { "type": "string", "maxLength": 40 },
+        "easypaisa_enabled": { "type": "boolean" },
+        "easypaisa_title": { "type": "string", "maxLength": 120 },
+        "easypaisa_number": { "type": "string", "maxLength": 40 },
+        "bank_enabled": { "type": "boolean" },
+        "bank_name": { "type": "string", "maxLength": 120 },
+        "bank_title": { "type": "string", "maxLength": 120 },
+        "bank_account": { "type": "string", "maxLength": 60 },
+        "bank_iban": { "type": "string", "maxLength": 60 },
+        "updated_at": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["hero_headline", "contact_email", "shipping_fee_pkr", "free_shipping_threshold_pkr"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product category metadata for storefront catalog organization.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "description": { "type": "string", "maxLength": 400 },
+        "is_active": { "type": "boolean" },
+        "sort_order": { "type": "number" }
+      },
+      "required": ["name", "slug", "is_active", "sort_order"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product with bounded pack-size variants and image references.",
+      "type": "object",
+      "properties": {
+        "category_id": { "type": "string", "maxLength": 128 },
+        "category_name": { "type": "string", "maxLength": 80 },
+        "category_slug": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 160 },
+        "slug": { "type": "string", "maxLength": 160 },
+        "short_description": { "type": "string", "maxLength": 400 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "verified_features": { "type": "array" },
+        "is_featured": { "type": "boolean" },
+        "is_active": { "type": "boolean" },
+        "variants": { "type": "array" },
+        "images": { "type": "array" },
+        "created_at": { "type": "string", "maxLength": 60 },
+        "updated_at": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["name", "slug", "category_id", "is_active", "is_featured", "variants"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Frequently asked question displayed on the storefront.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "maxLength": 300 },
+        "answer": { "type": "string", "maxLength": 2000 },
+        "sort_order": { "type": "number" },
+        "is_active": { "type": "boolean" }
+      },
+      "required": ["question", "answer", "sort_order", "is_active"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer product review strictly moderated before publication.",
+      "type": "object",
+      "properties": {
+        "product_id": { "type": "string", "maxLength": 128 },
+        "author_name": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 80 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "comment": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "created_at": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["product_id", "author_name", "rating", "comment", "status", "created_at"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Private customer order record containing PII and payment verification reference.",
+      "type": "object",
+      "properties": {
+        "order_number": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9-]+$" },
+        "user_id": { "type": "string", "maxLength": 128 },
+        "customer_name": { "type": "string", "maxLength": 120 },
+        "customer_phone": { "type": "string", "maxLength": 30 },
+        "customer_email": { "type": "string", "maxLength": 160 },
+        "province": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address_line": { "type": "string", "maxLength": 400 },
+        "postal_code": { "type": "string", "maxLength": 20 },
+        "order_notes": { "type": "string", "maxLength": 500 },
+        "payment_method": {
+          "type": "string",
+          "enum": ["cod", "jazzcash", "easypaisa", "bank_transfer", "online"]
+        },
+        "payment_status": {
+          "type": "string",
+          "enum": ["pending", "paid", "failed", "refunded"]
+        },
+        "payment_reference": { "type": "string", "maxLength": 120 },
+        "order_status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+        },
+        "subtotal_pkr": { "type": "number" },
+        "shipping_pkr": { "type": "number" },
+        "total_pkr": { "type": "number" },
+        "tracking_note": { "type": "string", "maxLength": 300 },
+        "items": { "type": "array" },
+        "created_at": { "type": "string", "maxLength": 60 },
+        "updated_at": { "type": "string", "maxLength": 60 }
+      },
+      "required": [
+        "order_number",
+        "user_id",
+        "customer_name",
+        "customer_phone",
+        "province",
+        "city",
+        "address_line",
+        "payment_method",
+        "payment_status",
+        "order_status",
+        "subtotal_pkr",
+        "shipping_pkr",
+        "total_pkr",
+        "items",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "Capability-keyed non-PII tracking projection (orderNumber_normalizedPhone).",
+      "type": "object",
+      "properties": {
+        "order_id": { "type": "string", "maxLength": 128 },
+        "order_number": { "type": "string", "maxLength": 40 },
+        "order_status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+        },
+        "payment_method": {
+          "type": "string",
+          "enum": ["cod", "jazzcash", "easypaisa", "bank_transfer", "online"]
+        },
+        "payment_status": {
+          "type": "string",
+          "enum": ["pending", "paid", "failed", "refunded"]
+        },
+        "payment_reference": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "province": { "type": "string", "maxLength": 80 },
+        "subtotal_pkr": { "type": "number" },
+        "shipping_pkr": { "type": "number" },
+        "total_pkr": { "type": "number" },
+        "tracking_note": { "type": "string", "maxLength": 300 },
+        "items": { "type": "array" },
+        "created_at": { "type": "string", "maxLength": 60 }
+      },
+      "required": [
+        "order_id",
+        "order_number",
+        "order_status",
+        "payment_method",
+        "payment_status",
+        "city",
+        "province",
+        "total_pkr",
+        "items",
+        "created_at"
+      ]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Opt-in email subscriber for BRINZAA updates.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "consented_at": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["email", "consented_at"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Customer inquiry submitted via the Contact page.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "created_at": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["name", "email", "message", "created_at"]
+    },
+    "SavedAddress": {
+      "title": "SavedAddress",
+      "description": "Saved customer delivery address stored under the owner's user subtree.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 60 },
+        "full_name": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "province": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address_line": { "type": "string", "maxLength": 400 },
+        "postal_code": { "type": "string", "maxLength": 20 },
+        "is_default": { "type": "boolean" }
+      },
+      "required": ["user_id", "label", "full_name", "phone", "province", "city", "address_line"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Publicly readable storefront configuration (doc id: store), admin writable."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Storefront product categories, admin writable."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalog products and pack variants, admin writable."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqItem" },
+      "description": "Storefront FAQ items, admin writable."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Product reviews (approved readable by public; submission creates pending)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing PII (strictly admin or owner read)."
+    },
+    "/order_tracking/{trackingKey}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "Non-PII order status lookup keyed by orderNumber_normalizedPhone (get-only)."
+    },
+    "/newsletter_subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscriber" },
+      "description": "Opt-in newsletter emails (create-only for public, admin list/delete)."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Customer contact inquiries (create-only for public, admin list/delete)."
+    },
+    "/users/{userId}/addresses/{addressId}": {
+      "schema": { "$ref": "#/entities/SavedAddress" },
+      "description": "Private saved delivery addresses isolated per authenticated user."
+    }
+  }
+}
