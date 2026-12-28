@@ -9,6 +9,7 @@ import {
   updateProduct,
 } from "@/lib/firestoreRepository";
 import { FirestoreServiceError } from "@/lib/firestoreRest";
+import { safeUrlSchema } from "@/lib/firestoreSchemas";
 
 const variantSchema = z.object({
   id: z.string().optional(),
@@ -23,7 +24,7 @@ const variantSchema = z.object({
 
 const imageSchema = z.object({
   id: z.string().optional(),
-  url: z.string().min(1).max(300),
+  url: safeUrlSchema.refine((v) => v.trim().length > 0, "Image URL is required."),
   alt_text: z.string().max(240).optional().default(""),
   sort_order: z.coerce.number().optional(),
 });
@@ -37,7 +38,7 @@ const patchSchema = z.object({
   verified_features: z.array(z.string().max(240)).max(15).optional(),
   is_featured: z.boolean().optional(),
   is_active: z.boolean().optional(),
-  image_url: z.string().max(300).optional(),
+  image_url: safeUrlSchema.optional(),
   image_alt: z.string().max(240).optional(),
   images: z.array(imageSchema).max(12).optional(),
   variants: z.array(variantSchema).max(20).optional(),
@@ -87,20 +88,21 @@ export async function PATCH(
       ? await getCategoryById(data.category_id)
       : null;
 
+    const trimmedImageUrl = data.image_url?.trim();
     const nextImages = data.images
       ? data.images.map((img, i) => ({
           id: img.id || `img-${Date.now()}-${i + 1}`,
           product_id: id,
-          url: img.url,
+          url: img.url.trim(),
           alt_text: img.alt_text || data.name || existing.name,
           sort_order: img.sort_order ?? i + 1,
         }))
-      : data.image_url
+      : trimmedImageUrl
         ? [
             {
               id: existing.images[0]?.id || `img-${Date.now()}-1`,
               product_id: id,
-              url: data.image_url,
+              url: trimmedImageUrl,
               alt_text: data.image_alt || data.name || existing.name,
               sort_order: 1,
             },

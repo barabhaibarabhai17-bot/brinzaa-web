@@ -92,8 +92,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const declaredMime = file.type.trim().toLowerCase();
-    if (!(declaredMime in ALLOWED_IMAGE_TYPES)) {
+    const rawDeclaredMime = file.type.trim().toLowerCase();
+    const declaredMime =
+      rawDeclaredMime === "image/jpg" || rawDeclaredMime === "image/pjpeg"
+        ? "image/jpeg"
+        : rawDeclaredMime;
+
+    if (
+      declaredMime !== "" &&
+      declaredMime !== "application/octet-stream" &&
+      !(declaredMime in ALLOWED_IMAGE_TYPES)
+    ) {
       return NextResponse.json(
         { error: "Only JPG, PNG, WebP, or AVIF images are allowed." },
         { status: 400, headers: { "Cache-Control": "no-store" } }
@@ -141,9 +150,17 @@ export async function POST(req: NextRequest) {
       cacheControl: "public, max-age=31536000, immutable",
     });
 
+    const publicUrl = uploaded.url.trim();
+    if (!publicUrl || !publicUrl.startsWith("https://")) {
+      return NextResponse.json(
+        { error: "Cloudflare R2 did not return a valid public HTTPS image URL." },
+        { status: 502, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     return NextResponse.json(
       {
-        url: uploaded.url,
+        url: publicUrl,
         key: uploaded.key,
         storage: "r2",
         contentType: detectedMime,

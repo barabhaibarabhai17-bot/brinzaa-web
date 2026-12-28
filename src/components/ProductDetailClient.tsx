@@ -68,7 +68,13 @@ export function ProductDetailClient({
           },
         ];
 
-  const [selectedImage, setSelectedImage] = useState(images[0].url);
+  const primaryImageUrl = images[0].url;
+  const [selectedImage, setSelectedImage] = useState(primaryImageUrl);
+  React.useEffect(() => {
+    setSelectedImage((prev) =>
+      images.some((img) => img.url === prev) ? prev : primaryImageUrl
+    );
+  }, [primaryImageUrl, product.images]);
   const [selectedVariantId, setSelectedVariantId] = useState(
     activeVariants[0]?.id || ""
   );

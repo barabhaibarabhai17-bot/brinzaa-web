@@ -7,12 +7,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
     "@fontsource/playfair-display": "^6.0.0",
     "@fontsource/plus-jakarta-sans": "^6.0.0",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
     "firebase": "^13.5.1",
@@ -20,6 +24,7 @@
     "next": "^15.5.7",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "wrangler": "^4.177.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

@@ -8,6 +8,7 @@ import {
   listCategories,
   listProducts,
 } from "@/lib/firestoreRepository";
+import { safeUrlSchema } from "@/lib/firestoreSchemas";
 import { slugify } from "@/lib/format";
 
 const variantSchema = z.object({
@@ -23,7 +24,7 @@ const variantSchema = z.object({
 
 const imageSchema = z.object({
   id: z.string().optional(),
-  url: z.string().min(1).max(300),
+  url: safeUrlSchema.refine((v) => v.trim().length > 0, "Image URL is required."),
   alt_text: z.string().max(240).optional().default(""),
   sort_order: z.coerce.number().optional(),
 });
@@ -37,7 +38,7 @@ const productSchema = z.object({
   verified_features: z.array(z.string().max(240)).max(15).default([]),
   is_featured: z.boolean().default(false),
   is_active: z.boolean().default(true),
-  image_url: z.string().max(300).optional(),
+  image_url: safeUrlSchema.optional(),
   image_alt: z.string().max(240).optional(),
   images: z.array(imageSchema).max(12).optional(),
   variants: z.array(variantSchema).min(1).max(20),
@@ -101,12 +102,13 @@ export async function POST(req: NextRequest) {
     const category = await getCategoryById(data.category_id);
     const productSlug = data.slug?.trim() || slugify(data.name);
 
+    const trimmedImageUrl = data.image_url?.trim();
     const images =
       data.images && data.images.length > 0
         ? data.images.map((img, i) => ({
             id: img.id || `img-${Date.now()}-${i + 1}`,
             product_id: "pending",
-            url: img.url,
+            url: img.url.trim(),
             alt_text: img.alt_text || data.name,
             sort_order: img.sort_order ?? i + 1,
           }))
@@ -114,7 +116,7 @@ export async function POST(req: NextRequest) {
             {
               id: `img-${Date.now()}-1`,
               product_id: "pending",
-              url: data.image_url || "/images/brinzaa-packshot.jpg",
+              url: trimmedImageUrl || "/images/brinzaa-packshot.jpg",
               alt_text: data.image_alt || data.name,
               sort_order: 1,
             },

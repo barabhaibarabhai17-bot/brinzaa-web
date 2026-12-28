@@ -110,16 +110,21 @@ export function getR2Config(): R2Config {
   const bucketName = cleanEnv(process.env.R2_BUCKET_NAME);
   const rawPublicUrl = cleanEnv(process.env.R2_PUBLIC_URL);
 
+  const status = getR2Status();
   if (
+    !status.configured ||
     !accountId ||
     !accessKeyId ||
     !secretAccessKey ||
     !bucketName ||
     !rawPublicUrl
   ) {
+    console.error("[R2 config] Missing required environment variables", {
+      missingVars: status.missingVars,
+    });
     throw new R2StorageError(
       "R2_NOT_CONFIGURED",
-      "Image storage (Cloudflare R2) is not configured yet.",
+      `Image storage (Cloudflare R2) is not configured yet. Missing: ${status.missingVars.join(", ")}.`,
       503
     );
   }
@@ -262,15 +267,18 @@ export async function uploadObjectToR2(input: {
       typeof err === "object" && err !== null && "$metadata" in err
         ? (err as { $metadata?: { httpStatusCode?: number } }).$metadata
         : undefined;
+    const httpStatus = metadata?.httpStatusCode ?? null;
     console.error("[R2 upload] Upload failed", {
       key,
-      status: metadata?.httpStatusCode ?? null,
+      status: httpStatus,
       errorName: err instanceof Error ? err.name : "unknown",
     });
-    throw new R2StorageError(
-      "R2_UPLOAD_FAILED",
-      "Cloudflare R2 upload failed. Check bucket permissions and credentials.",
-      502
-    );
+    const message =
+      httpStatus === 403
+        ? "Cloudflare R2 denied the upload (403). Check R2 API token write permissions and credentials."
+        : httpStatus === 404
+          ? "Cloudflare R2 bucket was not found (404). Check R2_BUCKET_NAME and R2_ACCOUNT_ID."
+          : "Cloudflare R2 upload failed. Check bucket permissions and credentials.";
+    throw new R2StorageError("R2_UPLOAD_FAILED", message, 502);
   }
 }

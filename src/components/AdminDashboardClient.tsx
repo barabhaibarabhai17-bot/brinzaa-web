@@ -2,12 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  AlertCircle,
   Check,
   Database,
   Download,
   Globe,
+  Image as ImageIcon,
   Inbox,
   LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -140,6 +143,7 @@ export function AdminDashboardClient() {
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeTone, setNoticeTone] = useState<"success" | "error">("success");
   const [confirmDeleteProductId, setConfirmDeleteProductId] = useState<string | null>(null);
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
 
@@ -151,6 +155,9 @@ export function AdminDashboardClient() {
   const [pDesc, setPDesc] = useState("");
   const [pImageUrl, setPImageUrl] = useState("/images/brinzaa-packshot.jpg");
   const [pUploading, setPUploading] = useState(false);
+  const [pUploadError, setPUploadError] = useState<string | null>(null);
+  const [pUploadSuccess, setPUploadSuccess] = useState<string | null>(null);
+  const [pPreviewError, setPPreviewError] = useState(false);
   const [pSku, setPSku] = useState("");
   const [pLabel, setPLabel] = useState("1 kg Pack");
   const [pPrice, setPPrice] = useState("420");
@@ -165,6 +172,9 @@ export function AdminDashboardClient() {
   const [eFeatures, setEFeatures] = useState("");
   const [eImageUrl, setEImageUrl] = useState("");
   const [eUploading, setEUploading] = useState(false);
+  const [eUploadError, setEUploadError] = useState<string | null>(null);
+  const [eUploadSuccess, setEUploadSuccess] = useState<string | null>(null);
+  const [ePreviewError, setEPreviewError] = useState(false);
   const [eFeatured, setEFeatured] = useState(true);
   const [eActive, setEActive] = useState(true);
   const [eVariants, setEVariants] = useState<EditableVariant[]>([]);
@@ -173,9 +183,99 @@ export function AdminDashboardClient() {
   const [newFaqQ, setNewFaqQ] = useState("");
   const [newFaqA, setNewFaqA] = useState("");
 
-  const flashNotice = (msg: string) => {
+  const flashNotice = (msg: string, tone: "success" | "error" = "success") => {
+    setNoticeTone(tone);
     setNotice(msg);
-    setTimeout(() => setNotice(null), 3000);
+    setTimeout(() => setNotice(null), tone === "error" ? 6000 : 3000);
+  };
+
+  const uploadProductImage = async (
+    file: File,
+    target: "add" | "edit"
+  ) => {
+    const isAdd = target === "add";
+    const setUploading = isAdd ? setPUploading : setEUploading;
+    const setUrl = isAdd ? setPImageUrl : setEImageUrl;
+    const setError = isAdd ? setPUploadError : setEUploadError;
+    const setSuccess = isAdd ? setPUploadSuccess : setEUploadSuccess;
+    const setPreviewErr = isAdd ? setPPreviewError : setEPreviewError;
+
+    setError(null);
+    setSuccess(null);
+
+    if (file.size === 0) {
+      const msg = "The selected image file is empty.";
+      setError(msg);
+      flashNotice(msg, "error");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = "Image must be smaller than 5 MB.";
+      setError(msg);
+      flashNotice(msg, "error");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const uploadHeaders = await getAuthHeaders();
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        headers: uploadHeaders,
+        body: fd,
+      });
+
+      const contentType = res.headers.get("content-type") || "";
+      const data = contentType.includes("application/json")
+        ? ((await res.json().catch(() => null)) as {
+            url?: unknown;
+            storage?: unknown;
+            error?: unknown;
+          } | null)
+        : null;
+
+      if (!res.ok) {
+        const msg =
+          (data && typeof data.error === "string" && data.error) ||
+          `Image upload failed (HTTP ${res.status}).`;
+        setError(msg);
+        flashNotice(msg, "error");
+        return;
+      }
+
+      const returnedUrl =
+        data && typeof data.url === "string" ? data.url.trim() : "";
+      if (
+        !returnedUrl ||
+        (!returnedUrl.startsWith("https://") &&
+          !returnedUrl.startsWith("http://") &&
+          !returnedUrl.startsWith("/"))
+      ) {
+        const msg = "Upload succeeded but no valid public image URL was returned.";
+        setError(msg);
+        flashNotice(msg, "error");
+        return;
+      }
+
+      setPreviewErr(false);
+      setUrl(returnedUrl);
+      const storageLabel =
+        data && typeof data.storage === "string"
+          ? ` (${data.storage.toUpperCase()})`
+          : "";
+      const okMsg = `Image uploaded${storageLabel}. Click Save to apply this image to the product.`;
+      setSuccess(okMsg);
+      flashNotice(`Image uploaded${storageLabel}.`);
+    } catch {
+      const msg = "Network error while uploading image. Please try again.";
+      setError(msg);
+      flashNotice(msg, "error");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const recomputeOverview = useCallback(
@@ -452,6 +552,11 @@ export function AdminDashboardClient() {
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pUploading) {
+      flashNotice("Please wait for the image upload to finish.", "error");
+      return;
+    }
+    const finalImageUrl = pImageUrl.trim() || "/images/brinzaa-packshot.jpg";
     const cat = categories.find((c) => c.id === (pCategory || categories[0]?.id));
     if (isFirebaseAdmin) {
       const newId = `prod-${Date.now()}`;
@@ -473,7 +578,7 @@ export function AdminDashboardClient() {
           {
             id: `img-${Date.now()}`,
             product_id: newId,
-            url: pImageUrl,
+            url: finalImageUrl,
             alt_text: pName.trim(),
             sort_order: 1,
           },
@@ -492,14 +597,25 @@ export function AdminDashboardClient() {
           },
         ],
       };
-      await saveProductFS(newProd);
-      setShowAddProduct(false);
-      setPName("");
-      setPShort("");
-      setPDesc("");
-      setPSku("");
-      flashNotice("Product saved to cloud database.");
-      await loadAll();
+      try {
+        await saveProductFS(newProd);
+        setShowAddProduct(false);
+        setPName("");
+        setPShort("");
+        setPDesc("");
+        setPSku("");
+        setPImageUrl("/images/brinzaa-packshot.jpg");
+        setPUploadError(null);
+        setPUploadSuccess(null);
+        setPPreviewError(false);
+        flashNotice("Product saved to cloud database.");
+        await loadAll();
+      } catch (err) {
+        flashNotice(
+          err instanceof Error ? err.message : "Could not save product.",
+          "error"
+        );
+      }
       return;
     }
 
@@ -515,7 +631,7 @@ export function AdminDashboardClient() {
         verified_features: ["Manufactured by BRINZAA"],
         is_featured: true,
         is_active: true,
-        image_url: pImageUrl,
+        image_url: finalImageUrl,
         image_alt: pName,
         variants: [
           {
@@ -535,8 +651,15 @@ export function AdminDashboardClient() {
       setPShort("");
       setPDesc("");
       setPSku("");
+      setPImageUrl("/images/brinzaa-packshot.jpg");
+      setPUploadError(null);
+      setPUploadSuccess(null);
+      setPPreviewError(false);
       flashNotice("Product created successfully.");
       await loadAll();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      flashNotice(data.error || "Could not create product.", "error");
     }
   };
 
@@ -549,6 +672,9 @@ export function AdminDashboardClient() {
     setEDesc(product.description);
     setEFeatures((product.verified_features || []).join("\n"));
     setEImageUrl(product.images[0]?.url || "/images/brinzaa-packshot.jpg");
+    setEUploadError(null);
+    setEUploadSuccess(null);
+    setEPreviewError(false);
     setEFeatured(product.is_featured);
     setEActive(product.is_active);
     setEVariants(
@@ -571,52 +697,73 @@ export function AdminDashboardClient() {
   const handleSaveEditedProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProductId) return;
+    if (eUploading) {
+      flashNotice("Please wait for the image upload to finish.", "error");
+      return;
+    }
+    const finalImageUrl = eImageUrl.trim();
+    if (!finalImageUrl) {
+      setEUploadError("Product image URL is required.");
+      flashNotice("Product image URL is required.", "error");
+      return;
+    }
     if (isFirebaseAdmin) {
       const existing = products.find((p) => p.id === editingProductId);
       const cat = categories.find((c) => c.id === eCategory);
-      await saveProductFS({
-        id: editingProductId,
-        category_id: eCategory,
-        category_name: cat?.name || existing?.category_name || "Washing Powder",
-        category_slug: cat?.slug || existing?.category_slug || "washing-powder",
-        name: eName.trim(),
-        slug: existing?.slug || eName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-        short_description: eShort.trim(),
-        description: eDesc.trim(),
-        verified_features: eFeatures
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean),
-        is_featured: eFeatured,
-        is_active: eActive,
-        created_at: existing?.created_at || new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        images: [
-          {
-            id: existing?.images[0]?.id || `img-${Date.now()}`,
+      try {
+        await saveProductFS({
+          id: editingProductId,
+          category_id: eCategory,
+          category_name: cat?.name || existing?.category_name || "Washing Powder",
+          category_slug: cat?.slug || existing?.category_slug || "washing-powder",
+          name: eName.trim(),
+          slug: existing?.slug || eName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+          short_description: eShort.trim(),
+          description: eDesc.trim(),
+          verified_features: eFeatures
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean),
+          is_featured: eFeatured,
+          is_active: eActive,
+          created_at: existing?.created_at || new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          images: [
+            {
+              id: existing?.images[0]?.id || `img-${Date.now()}`,
+              product_id: editingProductId,
+              url: finalImageUrl,
+              alt_text: eName.trim(),
+              sort_order: 1,
+            },
+            ...(existing?.images.slice(1) || []),
+          ],
+          variants: eVariants.map((v, idx) => ({
+            id: v.id || `var-${Date.now()}-${idx}`,
             product_id: editingProductId,
-            url: eImageUrl.trim(),
-            alt_text: eName.trim(),
-            sort_order: 1,
-          },
-        ],
-        variants: eVariants.map((v, idx) => ({
-          id: v.id || `var-${Date.now()}-${idx}`,
-          product_id: editingProductId,
-          sku: v.sku.trim(),
-          label: v.label.trim(),
-          weight_grams: Number(v.weight_grams) || 0,
-          price_pkr: Number(v.price_pkr) || 0,
-          compare_at_price_pkr: v.compare_at_price_pkr.trim()
-            ? Number(v.compare_at_price_pkr)
-            : null,
-          stock_quantity: Number(v.stock_quantity) || 0,
-          is_active: v.is_active,
-        })),
-      });
-      setEditingProductId(null);
-      flashNotice("Product changes saved to cloud!");
-      await loadAll();
+            sku: v.sku.trim(),
+            label: v.label.trim(),
+            weight_grams: Number(v.weight_grams) || 0,
+            price_pkr: Number(v.price_pkr) || 0,
+            compare_at_price_pkr: v.compare_at_price_pkr.trim()
+              ? Number(v.compare_at_price_pkr)
+              : null,
+            stock_quantity: Number(v.stock_quantity) || 0,
+            is_active: v.is_active,
+          })),
+        });
+        setEditingProductId(null);
+        setEUploadError(null);
+        setEUploadSuccess(null);
+        setEPreviewError(false);
+        flashNotice("Product changes saved to cloud!");
+        await loadAll();
+      } catch (err) {
+        flashNotice(
+          err instanceof Error ? err.message : "Could not update product.",
+          "error"
+        );
+      }
       return;
     }
 
@@ -635,7 +782,7 @@ export function AdminDashboardClient() {
           .filter(Boolean),
         is_featured: eFeatured,
         is_active: eActive,
-        image_url: eImageUrl.trim(),
+        image_url: finalImageUrl,
         image_alt: eName.trim(),
         variants: eVariants.map((v) => ({
           id: v.id,
@@ -653,11 +800,14 @@ export function AdminDashboardClient() {
     });
     if (res.ok) {
       setEditingProductId(null);
+      setEUploadError(null);
+      setEUploadSuccess(null);
+      setEPreviewError(false);
       flashNotice("Product changes saved!");
       await loadAll();
     } else {
       const data = await res.json().catch(() => ({}));
-      flashNotice(data.error || "Could not update product.");
+      flashNotice(data.error || "Could not update product.", "error");
     }
   };
 
@@ -998,8 +1148,18 @@ export function AdminDashboardClient() {
       </div>
 
       {notice && (
-        <div className="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
-          {notice}
+        <div
+          role={noticeTone === "error" ? "alert" : "status"}
+          className={`mt-4 flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold ${
+            noticeTone === "error"
+              ? "border border-rose-200 bg-rose-50 text-rose-800"
+              : "bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          {noticeTone === "error" && (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{notice}</span>
         </div>
       )}
 
@@ -1129,46 +1289,90 @@ export function AdminDashboardClient() {
                     </option>
                   ))}
                 </select>
-                <div className="sm:col-span-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <input
-                    value={pImageUrl}
-                    onChange={(e) => setPImageUrl(e.target.value)}
-                    placeholder="Image URL"
-                    className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
-                  />
-                  <label className="cursor-pointer rounded-xl border border-[#167BC0] bg-white px-4 py-2.5 text-center text-xs font-bold text-[#167BC0] transition hover:bg-[#167BC0] hover:text-white">
-                    {pUploading ? "Uploading..." : "Upload Image"}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      className="hidden"
-                      disabled={pUploading}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        setPUploading(true);
-                        try {
-                          const fd = new FormData();
-                          fd.append("file", file);
-                          const uploadHeaders = await getAuthHeaders();
-                          const res = await fetch("/api/admin/upload", {
-                            method: "POST",
-                            headers: uploadHeaders,
-                            body: fd,
-                          });
-                          const data = await res.json();
-                          if (res.ok && data.url) {
-                            setPImageUrl(data.url);
-                            flashNotice(`Image uploaded (${data.storage}).`);
-                          } else {
-                            flashNotice(data.error || "Upload failed.");
-                          }
-                        } finally {
-                          setPUploading(false);
-                        }
-                      }}
-                    />
-                  </label>
+                <div className="sm:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                    <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-[#F4F9FC]">
+                      {pImageUrl.trim() && !pPreviewError ? (
+                        <img
+                          key={pImageUrl.trim()}
+                          src={pImageUrl.trim()}
+                          alt={pName || "Product image preview"}
+                          className="h-full w-full object-cover"
+                          onError={() => setPPreviewError(true)}
+                        />
+                      ) : (
+                        <ImageIcon className="h-6 w-6 text-slate-400" />
+                      )}
+                      {pUploading && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/80">
+                          <Loader2 className="h-5 w-5 animate-spin text-[#167BC0]" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 space-y-2">
+                      <label className="block text-[11px] font-bold text-[#64748B]">
+                        Product Image URL (JPG, PNG, WebP, or AVIF, max 5 MB)
+                      </label>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <input
+                          value={pImageUrl}
+                          onChange={(e) => {
+                            setPImageUrl(e.target.value);
+                            setPPreviewError(false);
+                            setPUploadError(null);
+                            setPUploadSuccess(null);
+                          }}
+                          placeholder="https://images.brinzaa.com/products/..."
+                          className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                        />
+                        <label
+                          className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#167BC0] bg-white px-4 py-2.5 text-center text-xs font-bold text-[#167BC0] transition ${
+                            pUploading
+                              ? "cursor-not-allowed opacity-60"
+                              : "cursor-pointer hover:bg-[#167BC0] hover:text-white"
+                          }`}
+                        >
+                          {pUploading ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Uploading...
+                            </>
+                          ) : (
+                            "Upload Image"
+                          )}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/avif"
+                            className="hidden"
+                            disabled={pUploading}
+                            onChange={async (e) => {
+                              const input = e.currentTarget;
+                              const file = input.files?.[0];
+                              input.value = "";
+                              if (!file) return;
+                              await uploadProductImage(file, "add");
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {pUploadError && (
+                        <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          {pUploadError}
+                        </p>
+                      )}
+                      {pUploadSuccess && !pUploadError && (
+                        <p className="text-xs font-semibold text-emerald-700">
+                          {pUploadSuccess}
+                        </p>
+                      )}
+                      {pPreviewError && pImageUrl.trim() && (
+                        <p className="text-xs font-semibold text-amber-700">
+                          Preview could not load from this URL. Verify that the image URL is publicly accessible.
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <input
                   required
@@ -1217,9 +1421,10 @@ export function AdminDashboardClient() {
                 <div className="sm:col-span-2 flex gap-2">
                   <button
                     type="submit"
-                    className="rounded-full bg-[#102B50] px-6 py-2.5 text-xs font-bold text-white"
+                    disabled={pUploading}
+                    className="rounded-full bg-[#102B50] px-6 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Save Product
+                    {pUploading ? "Uploading Image..." : "Save Product"}
                   </button>
                   <button
                     type="button"
@@ -1279,46 +1484,90 @@ export function AdminDashboardClient() {
                       ))}
                     </select>
                   </div>
-                  <div className="sm:col-span-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <input
-                      value={eImageUrl}
-                      onChange={(e) => setEImageUrl(e.target.value)}
-                      placeholder="Product Image URL"
-                      className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
-                    />
-                    <label className="cursor-pointer rounded-xl border border-[#167BC0] bg-white px-4 py-2.5 text-center text-xs font-bold text-[#167BC0] transition hover:bg-[#167BC0] hover:text-white">
-                      {eUploading ? "Uploading..." : "Upload New Image"}
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/avif"
-                        className="hidden"
-                        disabled={eUploading}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          setEUploading(true);
-                          try {
-                            const fd = new FormData();
-                            fd.append("file", file);
-                            const uploadHeaders = await getAuthHeaders();
-                            const res = await fetch("/api/admin/upload", {
-                              method: "POST",
-                              headers: uploadHeaders,
-                              body: fd,
-                            });
-                            const data = await res.json();
-                            if (res.ok && data.url) {
-                              setEImageUrl(data.url);
-                              flashNotice("Image uploaded.");
-                            } else {
-                              flashNotice(data.error || "Upload failed.");
-                            }
-                          } finally {
-                            setEUploading(false);
-                          }
-                        }}
-                      />
-                    </label>
+                  <div className="sm:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                      <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-[#F4F9FC]">
+                        {eImageUrl.trim() && !ePreviewError ? (
+                          <img
+                            key={eImageUrl.trim()}
+                            src={eImageUrl.trim()}
+                            alt={eName || "Product image preview"}
+                            className="h-full w-full object-cover"
+                            onError={() => setEPreviewError(true)}
+                          />
+                        ) : (
+                          <ImageIcon className="h-6 w-6 text-slate-400" />
+                        )}
+                        {eUploading && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-white/80">
+                            <Loader2 className="h-5 w-5 animate-spin text-[#167BC0]" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 space-y-2">
+                        <label className="block text-[11px] font-bold text-[#64748B]">
+                          Product Image URL (JPG, PNG, WebP, or AVIF, max 5 MB)
+                        </label>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <input
+                            value={eImageUrl}
+                            onChange={(e) => {
+                              setEImageUrl(e.target.value);
+                              setEPreviewError(false);
+                              setEUploadError(null);
+                              setEUploadSuccess(null);
+                            }}
+                            placeholder="https://images.brinzaa.com/products/..."
+                            className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none"
+                          />
+                          <label
+                            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#167BC0] bg-white px-4 py-2.5 text-center text-xs font-bold text-[#167BC0] transition ${
+                              eUploading
+                                ? "cursor-not-allowed opacity-60"
+                                : "cursor-pointer hover:bg-[#167BC0] hover:text-white"
+                            }`}
+                          >
+                            {eUploading ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Uploading...
+                              </>
+                            ) : (
+                              "Upload New Image"
+                            )}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/avif"
+                              className="hidden"
+                              disabled={eUploading}
+                              onChange={async (e) => {
+                                const input = e.currentTarget;
+                                const file = input.files?.[0];
+                                input.value = "";
+                                if (!file) return;
+                                await uploadProductImage(file, "edit");
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {eUploadError && (
+                          <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            {eUploadError}
+                          </p>
+                        )}
+                        {eUploadSuccess && !eUploadError && (
+                          <p className="text-xs font-semibold text-emerald-700">
+                            {eUploadSuccess}
+                          </p>
+                        )}
+                        {ePreviewError && eImageUrl.trim() && (
+                          <p className="text-xs font-semibold text-amber-700">
+                            Preview could not load from this URL. Verify that the image URL is publicly accessible.
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="mb-1 block text-[11px] font-bold text-[#64748B]">
@@ -1507,9 +1756,10 @@ export function AdminDashboardClient() {
                 <div className="flex gap-2">
                   <button
                     type="submit"
-                    className="rounded-full bg-[#102B50] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#167BC0]"
+                    disabled={eUploading}
+                    className="rounded-full bg-[#102B50] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#167BC0] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Save Changes
+                    {eUploading ? "Uploading Image..." : "Save Changes"}
                   </button>
                   <button
                     type="button"
