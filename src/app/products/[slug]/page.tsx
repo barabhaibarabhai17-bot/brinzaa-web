@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
+import { getPublicSiteUrl } from "@/lib/firebaseServerConfig";
 import { loadProductBySlugSSR } from "@/lib/storefrontData";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { ProductCard } from "@/components/ProductCard";
@@ -9,7 +10,7 @@ import { StorefrontDataNotice } from "@/components/StorefrontDataNotice";
 
 export const dynamic = "force-dynamic";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const SITE_URL = getPublicSiteUrl();
 
 export async function generateMetadata({
   params,

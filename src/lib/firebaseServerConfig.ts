@@ -3,6 +3,30 @@ import firebaseAppletConfig from "../../firebase-applet-config.json";
 export const DEFAULT_PRODUCTION_SITE_URL = "https://brinzaa.com";
 
 /**
+ * Returns the canonical public site origin, defaulting to https://brinzaa.com
+ * and ignoring empty, invalid, or localhost values in generated SEO metadata.
+ */
+export function getPublicSiteUrl(): string {
+  const raw = cleanEnvValue(process.env.NEXT_PUBLIC_SITE_URL);
+  if (!raw) return DEFAULT_PRODUCTION_SITE_URL;
+  try {
+    const parsed = new URL(raw);
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]"
+    ) {
+      return DEFAULT_PRODUCTION_SITE_URL;
+    }
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return DEFAULT_PRODUCTION_SITE_URL;
+  }
+}
+
+/**
  * Bootstrapped verified admin email matching firestore.rules (`isBootstrappedAdmin()`).
  * Additional admins are resolved server-side from the `/admins/{uid}` Firestore collection.
  */

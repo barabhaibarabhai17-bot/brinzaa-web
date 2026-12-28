@@ -16,9 +16,10 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { CartDrawer } from "@/components/CartDrawer";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { FloatingActions } from "@/components/FloatingActions";
+import { getPublicSiteUrl } from "@/lib/firebaseServerConfig";
 import { loadSiteSettingsSSR } from "@/lib/storefrontData";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const SITE_URL = getPublicSiteUrl();
 
 export const viewport: Viewport = {
   width: "device-width",

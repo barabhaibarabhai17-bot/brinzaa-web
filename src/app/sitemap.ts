@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
+import { getPublicSiteUrl } from "@/lib/firebaseServerConfig";
 import { listProducts } from "@/lib/firestoreRepository";
 import type { Product } from "@/types";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const baseUrl = getPublicSiteUrl();
   let products: Product[] = [];
 
   try {
